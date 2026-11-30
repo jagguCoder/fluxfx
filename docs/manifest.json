@@ -1,0 +1,384 @@
+{
+  "name": "FluxFX Docs",
+  "language": "hinglish",
+  "chunking": "split on H2 (##)",
+  "documents": [
+    {
+      "id": "docs-index",
+      "title": "FluxFX Docs — Index",
+      "type": "index",
+      "tags": [
+        "fluxfx",
+        "docs",
+        "index",
+        "rag"
+      ],
+      "path": "README.md"
+    },
+    {
+      "id": "effects-catalog",
+      "title": "Effects Catalog — Saare 7 FluxFX Effects",
+      "type": "catalog",
+      "tags": [
+        "catalog",
+        "effects",
+        "list",
+        "webgl",
+        "dom",
+        "react-component",
+        "props"
+      ],
+      "related": [
+        "effect-aurora",
+        "effect-liquid-metal",
+        "effect-fluid",
+        "effect-ink",
+        "effect-aetheria",
+        "effect-tilt-3d",
+        "effect-magnetic"
+      ],
+      "path": "effects/_catalog.md"
+    },
+    {
+      "id": "effect-aetheria",
+      "title": "aetheria — WebGL2 Ink Absorption / Glow Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "aetheria",
+        "webgl2",
+        "ping-pong",
+        "fbo",
+        "beer-lambert",
+        "absorption",
+        "light-mode",
+        "dark-mode",
+        "bg-color",
+        "ink-ribbons"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-ink",
+        "effect-fluid",
+        "usage-html",
+        "usage-react",
+        "usage-nextjs"
+      ],
+      "path": "effects/aetheria.md"
+    },
+    {
+      "id": "effect-aurora",
+      "title": "aurora — WebGL2 Aurora Ribbons Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "aurora",
+        "webgl2",
+        "shader",
+        "background",
+        "hero",
+        "ribbons",
+        "fbm-noise",
+        "cursor-reactive"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-liquid-metal",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/aurora.md"
+    },
+    {
+      "id": "effect-fluid",
+      "title": "fluid — WebGL2 Interactive Fluid Simulation",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "fluid",
+        "webgl2",
+        "ping-pong",
+        "fbo",
+        "dye",
+        "swirl",
+        "splash",
+        "cursor-trails",
+        "simulation"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-ink",
+        "effect-aetheria",
+        "usage-html"
+      ],
+      "path": "effects/fluid.md"
+    },
+    {
+      "id": "effect-ink",
+      "title": "ink — WebGL2 Ink-in-Water Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "ink",
+        "webgl2",
+        "ping-pong",
+        "fbo",
+        "curl",
+        "vorticity",
+        "pigment",
+        "tendrils",
+        "editorial"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-fluid",
+        "effect-aetheria",
+        "usage-html"
+      ],
+      "path": "effects/ink.md"
+    },
+    {
+      "id": "effect-liquid-metal",
+      "title": "liquid-metal — WebGL2 Liquid Chrome Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "liquid-metal",
+        "webgl2",
+        "shader",
+        "chrome",
+        "metallic",
+        "specular",
+        "fresnel",
+        "ripple",
+        "dark-ui"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-aurora",
+        "effect-tilt-3d",
+        "usage-html"
+      ],
+      "path": "effects/liquid-metal.md"
+    },
+    {
+      "id": "effect-magnetic",
+      "title": "magnetic — DOM Magnetic Pull Effect",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "magnetic",
+        "dom",
+        "transform",
+        "cta",
+        "button",
+        "hover",
+        "cursor-pull"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-tilt-3d",
+        "engine-api"
+      ],
+      "path": "effects/magnetic.md"
+    },
+    {
+      "id": "effect-tilt-3d",
+      "title": "tilt-3d — DOM 3D Tilt Effect",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "tilt-3d",
+        "dom",
+        "css-3d",
+        "perspective",
+        "glare",
+        "card",
+        "pricing-card",
+        "hover"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-magnetic",
+        "effect-liquid-metal",
+        "engine-api"
+      ],
+      "path": "effects/tilt-3d.md"
+    },
+    {
+      "id": "getting-started",
+      "title": "Getting Started — Install, Setup, Pehla Effect",
+      "type": "guide",
+      "tags": [
+        "install",
+        "setup",
+        "npm",
+        "build",
+        "dist",
+        "init",
+        "apply",
+        "cdn",
+        "script-tag"
+      ],
+      "related": [
+        "usage-html",
+        "usage-react",
+        "usage-nextjs",
+        "engine-api"
+      ],
+      "path": "getting-started.md"
+    },
+    {
+      "id": "overview",
+      "title": "FluxFX Overview — Architecture, Fayda, Kab Use Karein",
+      "type": "concept",
+      "tags": [
+        "overview",
+        "architecture",
+        "webgl2",
+        "ping-pong",
+        "fbo",
+        "performance",
+        "use-cases"
+      ],
+      "related": [
+        "getting-started",
+        "effects-catalog",
+        "engine-api"
+      ],
+      "path": "overview.md"
+    },
+    {
+      "id": "engine-api",
+      "title": "Engine API — init, apply, destroyAll, getStats, Effects Combine",
+      "type": "reference",
+      "tags": [
+        "engine",
+        "api",
+        "init",
+        "apply",
+        "destroyAll",
+        "getStats",
+        "combine",
+        "transform",
+        "cleanup",
+        "memory"
+      ],
+      "related": [
+        "getting-started",
+        "usage-html",
+        "effect-tilt-3d",
+        "effect-magnetic"
+      ],
+      "path": "reference/engine-api.md"
+    },
+    {
+      "id": "faq",
+      "title": "FAQ & Troubleshooting — Aam Sawaal aur Problems",
+      "type": "faq",
+      "tags": [
+        "faq",
+        "troubleshooting",
+        "canvas",
+        "height",
+        "z-index",
+        "hyphen",
+        "color1",
+        "combine",
+        "performance",
+        "nextjs-error",
+        "cleanup"
+      ],
+      "related": [
+        "usage-html",
+        "usage-nextjs",
+        "engine-api",
+        "overview"
+      ],
+      "path": "reference/faq-troubleshooting.md"
+    },
+    {
+      "id": "known-issues",
+      "title": "Known Issues — Docs Mein Inconsistencies (Review Ke Liye)",
+      "type": "meta",
+      "tags": [
+        "known-issues",
+        "inconsistencies",
+        "todo",
+        "review"
+      ],
+      "related": [
+        "usage-react",
+        "usage-nextjs",
+        "effect-fluid",
+        "effect-ink",
+        "effect-aetheria"
+      ],
+      "path": "reference/known-issues.md"
+    },
+    {
+      "id": "usage-html",
+      "title": "HTML Usage — data-fx-* Attributes",
+      "type": "usage",
+      "tags": [
+        "html",
+        "data-fx",
+        "attributes",
+        "kebab-case",
+        "colors",
+        "bg-color",
+        "speed",
+        "quality",
+        "wordpress",
+        "vanilla"
+      ],
+      "related": [
+        "getting-started",
+        "effects-catalog",
+        "engine-api"
+      ],
+      "path": "usage/html.md"
+    },
+    {
+      "id": "usage-nextjs",
+      "title": "Next.js Usage — App Router aur 'use client'",
+      "type": "usage",
+      "tags": [
+        "nextjs",
+        "app-router",
+        "use-client",
+        "server-components",
+        "client-boundary",
+        "hydration",
+        "ssr"
+      ],
+      "related": [
+        "usage-react",
+        "getting-started",
+        "known-issues"
+      ],
+      "path": "usage/nextjs.md"
+    },
+    {
+      "id": "usage-react",
+      "title": "React Usage — Components aur useFX Hook",
+      "type": "usage",
+      "tags": [
+        "react",
+        "components",
+        "useFX",
+        "hook",
+        "strictmode",
+        "cleanup",
+        "jsx",
+        "typescript"
+      ],
+      "related": [
+        "getting-started",
+        "usage-nextjs",
+        "effects-catalog"
+      ],
+      "path": "usage/react.md"
+    }
+  ]
+}
