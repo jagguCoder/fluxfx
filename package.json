@@ -1,6 +1,6 @@
 {
     "name": "@votax572002/fluxfx",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "description": "A collection of WebGL shaders and DOM effects for creative coding.",
     "type": "module",
     "sideEffects": false,

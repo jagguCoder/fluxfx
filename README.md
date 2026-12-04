@@ -1,63 +1,101 @@
----
-id: docs-index
-title: FluxFX Docs — Index
-type: index
-tags: [fluxfx, docs, index, rag]
----
+# FluxFX
 
-# FluxFX Docs
+FluxFX is a browser animation engine with **8 WebGL2 effects** and **3 DOM effects**. Use it from plain HTML, React, Next.js, or Astro to add interactive shader visuals and interface motion.
 
-FluxFX ek reusable front-end animation library hai (WebGL2 + DOM effects). Ye folder RAG (retrieval) ke liye design kiya gaya hai — har file self-contained hai aur apna context khud batati hai.
+- **WebGL2 effects:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
+- **DOM effects:** Tilt 3D, Magnetic, Depth Carousel
+- **Integrations:** HTML attributes, JavaScript API, React components and `useFX`
+- **Lifecycle features:** cleanup helpers, viewport pausing, reduced-motion support, adaptive rendering controls
 
-## Folder Structure
+FluxFX is an animation engine. It does not provide AI models or AI APIs.
 
-```
-docs/
-├── README.md                  ← ye file (index)
-├── overview.md                ← FluxFX kya hai, architecture, kab use / kab nahi
-├── getting-started.md         ← install, setup, pehla effect
-├── effects/
-│   ├── _catalog.md            ← saare 11 effects ek table mein
-│   ├── aurora.md
-│   ├── liquid-metal.md
-│   ├── fluid.md
-│   ├── ink.md
-│   ├── aetheria.md
-│   ├── prism-3d.md
-│   ├── brush-reveal.md
-│   ├── spotlight.md
-│   ├── tilt-3d.md
-│   ├── magnetic.md
-│   └── depth-carousel.md
-├── usage/
-│   ├── html.md                ← data-fx-* attributes
-│   ├── react.md               ← components + useFX
-│   └── nextjs.md              ← App Router + 'use client'
-├── reference/
-│   ├── engine-api.md          ← init, apply, destroyAll, getStats, effects combine
-│   ├── faq-troubleshooting.md ← Q&A format
-│   └── known-issues.md        ← docs mein jo inconsistencies hain (review ke liye)
-└── manifest.json              ← machine-readable list (RAG ingestion ke liye)
+## Documentation
+
+**Full guides, effect references, and examples:** [fluxfx.dev](https://fluxfx.dev/)
+
+- [Getting started](https://fluxfx.dev/docs/getting-started/)
+- [All effects](https://fluxfx.dev/docs/effects/)
+- [HTML and CDN](https://fluxfx.dev/docs/guides/html/)
+- [React and Next.js](https://fluxfx.dev/docs/guides/react-nextjs/)
+- [Astro](https://fluxfx.dev/docs/guides/astro/)
+- [Engine API](https://fluxfx.dev/docs/api/)
+- [Architecture](https://fluxfx.dev/docs/architecture/)
+
+Machine-readable docs and the coding-agent skill are maintained in the [GitHub `docs/` folder](https://github.com/jagguCoder/fluxfx/tree/main/docs): [llms.txt](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt), [llms-full.txt](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms-full.txt), [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md).
+
+## Install
+
+```bash
+npm install @votax572002/fluxfx
 ```
 
-## Kaunsa Sawaal Kahan Milega
+React is an optional peer dependency. Install it separately if you use the React entry point.
 
-| Sawaal | File |
-|---|---|
-| FluxFX kya hai, kaise kaam karta hai? | `overview.md` |
-| Install / setup kaise karein? | `getting-started.md` |
-| Koi specific effect ke options / defaults? | `effects/<effect-name>.md` |
-| Saare effects ek nazar mein? | `effects/_catalog.md` |
-| HTML mein `data-fx-*` kaise likhein? | `usage/html.md` |
-| React / Next.js mein kaise use karein? | `usage/react.md`, `usage/nextjs.md` |
-| `init`, `apply`, `destroyAll`, effects combine? | `reference/engine-api.md` |
-| Kuch kaam nahi kar raha | `reference/faq-troubleshooting.md` |
+## Quick start: HTML
 
-## RAG Ke Liye Conventions
+The CDN bundle automatically initializes elements marked with `data-fx`.
 
-1. **Har file ke top par frontmatter** hai (`id`, `title`, `type`, `tags`, `related`) — isse metadata filtering aur citation easy hoti hai.
-2. **Chunking:** `## H2` heading par split karein. Har H2 section apne aap mein poora hai (effect ka naam section ke andar repeat kiya gaya hai, "ye effect" jaise vague references nahi).
-3. **Ek effect = ek file.** "aurora ke options kya hain?" jaisa query seedha `effects/aurora.md` par land karega.
-4. **Consistent terms:** effect ke naam hamesha backticks mein (`aurora`, `liquid-metal`), HTML attribute `data-fx-*`, JS option camelCase.
-5. **Language:** Hinglish (Hindi + English). Retrieval ke liye English keywords frontmatter `tags` mein diye gaye hain.
-6. **Unknown values** (jo abhi documented nahi hain) `—` ya "documented nahi" se mark hain — kuch guess nahi kiya gaya.
+```html
+<section
+  data-fx="aurora"
+  data-fx-speed="1"
+  data-fx-quality="medium"
+  style="min-height: 60vh;"
+>
+  <h1>Interactive hero</h1>
+</section>
+
+<script src="https://unpkg.com/@votax572002/fluxfx/dist/fluxfx.min.js"></script>
+```
+
+For a self-hosted bundle, use `dist/fluxfx.min.js` after building or installing the package.
+
+## Quick start: React
+
+```tsx
+'use client';
+
+import { Aurora, Magnetic } from '@votax572002/fluxfx/react';
+
+export function Hero() {
+  return (
+    <Aurora style={{ minHeight: '60vh', padding: '3rem' }}>
+      <h1>Interactive hero</h1>
+      <Magnetic strength={0.35}>
+        <button type="button">Explore</button>
+      </Magnetic>
+    </Aurora>
+  );
+}
+```
+
+In Next.js, keep browser effects inside a Client Component. See the [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/).
+
+## Quick start: JavaScript API
+
+```ts
+import { FluxFX } from '@votax572002/fluxfx';
+
+const element = document.querySelector('#hero');
+if (element) {
+  const destroy = FluxFX.apply(element, 'aurora', {
+    speed: 1.1,
+    quality: 'medium',
+    colors: ['#4f46e5', '#06b6d4', '#a855f7'],
+  });
+
+  // Call destroy() when the element is removed.
+}
+```
+
+`FluxFX.apply()` returns a cleanup function. The engine also provides `init()`, `update()`, `destroyAll()`, and `getStats()`. See the [Engine API reference](https://fluxfx.dev/docs/api/).
+
+## Browser and performance notes
+
+WebGL effects require browser WebGL2 support. Worker rendering depends on browser support and falls back when unavailable. Actual performance varies by device, browser, effect, and page workload; FPS values are not guaranteed. Give WebGL containers a non-zero height, test on target devices, and keep essential content usable with reduced motion or without animation.
+
+## Package details
+
+- npm: [`@votax572002/fluxfx`](https://www.npmjs.com/package/@votax572002/fluxfx)
+- GitHub: [jagguCoder/fluxfx](https://github.com/jagguCoder/fluxfx)
+- Documentation: [fluxfx.dev](https://fluxfx.dev/)
