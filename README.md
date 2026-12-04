@@ -17,14 +17,18 @@ docs/
 ├── overview.md                ← FluxFX kya hai, architecture, kab use / kab nahi
 ├── getting-started.md         ← install, setup, pehla effect
 ├── effects/
-│   ├── _catalog.md            ← saare 7 effects ek table mein
+│   ├── _catalog.md            ← saare 11 effects ek table mein
 │   ├── aurora.md
 │   ├── liquid-metal.md
 │   ├── fluid.md
 │   ├── ink.md
 │   ├── aetheria.md
+│   ├── prism-3d.md
+│   ├── brush-reveal.md
+│   ├── spotlight.md
 │   ├── tilt-3d.md
-│   └── magnetic.md
+│   ├── magnetic.md
+│   └── depth-carousel.md
 ├── usage/
 │   ├── html.md                ← data-fx-* attributes
 │   ├── react.md               ← components + useFX

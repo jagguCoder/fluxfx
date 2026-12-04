@@ -4,8 +4,12 @@ import { liquidMetalEffect } from './effects/webgl/liquidMetal';
 import { fluidEffect } from './effects/webgl/fluid';
 import { inkEffect } from './effects/webgl/ink';
 import { aetheriaEffect } from './effects/webgl/aetheria';
+import { prism3dEffect } from './effects/webgl/prism3d';
+import { brushRevealEffect } from './effects/webgl/brushReveal';
+import { spotlightEffect } from './effects/webgl/spotlight';
 import { tilt3dEffect } from './effects/dom/tilt3d';
 import { magneticEffect } from './effects/dom/magnetic';
+import { depthCarouselEffect } from './effects/dom/depthCarousel';
 
 engine
     .register(auroraEffect)
@@ -13,8 +17,12 @@ engine
     .register(fluidEffect)
     .register(inkEffect)
     .register(aetheriaEffect)
+    .register(prism3dEffect)
+    .register(brushRevealEffect)
+    .register(spotlightEffect)
     .register(tilt3dEffect)
-    .register(magneticEffect);
+    .register(magneticEffect)
+    .register(depthCarouselEffect);
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
@@ -23,10 +31,14 @@ export { WebGLQuad } from './core/webGLQuad';
 export { createWebGLEffect } from './effects/webgl/factory';
 export type { WebGLEffectConfig } from './effects/webgl/factory';
 export type {
+    DeviceTarget,
     FXPlugin,
     FXInstance,
     FXOptions,
+    ImageFitMode,
+    ImagePosition,
     LayerMode,
+    PrismShape,
     QualityLevel,
     ThemeMode,
 } from './core/types';

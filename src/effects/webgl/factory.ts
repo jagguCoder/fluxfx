@@ -20,6 +20,7 @@ export interface WebGLEffectConfig {
     feedbackFloat?: boolean;
     defaultColors: [string, string, string];
     resolveUniforms?: (options: FXOptions) => Record<string, UniformValue>;
+    resolveTextures?: (options: FXOptions) => Record<string, string>;
 }
 
 export function isTransparentBgValue(bg: unknown): boolean {
@@ -153,6 +154,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                 quality,
                 colors: resolveEffectColors(options, config.defaultColors),
                 uniforms: config.resolveUniforms ? config.resolveUniforms(options) : undefined,
+                textures: config.resolveTextures ? config.resolveTextures(options) : undefined,
                 theme: options.theme,
                 lightColors: options.lightColors,
                 darkColors: options.darkColors,
@@ -182,6 +184,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                         quality: next.quality as QualityLevel | undefined,
                         colors: resolveEffectColors(next, config.defaultColors),
                         uniforms: config.resolveUniforms ? config.resolveUniforms(next) : undefined,
+                        textures: config.resolveTextures ? config.resolveTextures(next) : undefined,
                         theme: next.theme,
                         lightColors: next.lightColors,
                         darkColors: next.darkColors,

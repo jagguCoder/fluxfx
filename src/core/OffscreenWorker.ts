@@ -67,6 +67,7 @@ let lastAdjust = 0;
 const displayLocs = new Map();
 const feedbackLocs = new Map();
 const customUniforms = new Map();
+const customTextures = new Map();
 
 const mouse = new Float32Array([0.5, 0.5]);
 const targetMouse = new Float32Array([0.5, 0.5]);
@@ -345,6 +346,53 @@ function bindCommonUniforms(prog, cache, resW, resH) {
   });
 }
 
+function destroyCustomTextures() {
+  if (!gl) {
+    customTextures.clear();
+    return;
+  }
+  customTextures.forEach((entry) => {
+    if (entry.tex) gl.deleteTexture(entry.tex);
+  });
+  customTextures.clear();
+}
+
+function uploadCustomTexture(name, unit, bitmap, w, h) {
+  if (!gl || contextLost) {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+    return;
+  }
+  let entry = customTextures.get(name);
+  let tex = entry ? entry.tex : null;
+  if (!tex) {
+    tex = gl.createTexture();
+  }
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+
+  customTextures.set(name, { unit: unit, tex: tex, width: w, height: h });
+  customUniforms.set(name + 'Size', [w, h]);
+  customUniforms.set(name + 'Ready', 1.0);
+}
+
+function bindCustomTextures(prog, cache) {
+  if (customTextures.size === 0) return;
+  customTextures.forEach((entry, name) => {
+    const loc = getLoc(prog, cache, name);
+    if (!loc) return;
+    gl.activeTexture(gl.TEXTURE0 + entry.unit);
+    gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+    gl.uniform1i(loc, entry.unit);
+  });
+}
+
 function drawFrame() {
   if (!gl || !displayProgram || contextLost) return;
 
@@ -360,6 +408,7 @@ function drawFrame() {
     const prevLoc = getLoc(feedbackProgram, feedbackLocs, 'uPrevFrame');
     if (prevLoc) gl.uniform1i(prevLoc, 0);
 
+    bindCustomTextures(feedbackProgram, feedbackLocs);
     bindCommonUniforms(feedbackProgram, feedbackLocs, fboW, fboH);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -381,6 +430,7 @@ function drawFrame() {
     if (pfLoc) gl.uniform1i(pfLoc, 0);
   }
 
+  bindCustomTextures(displayProgram, displayLocs);
   bindCommonUniforms(displayProgram, displayLocs, canvas.width, canvas.height);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -531,6 +581,7 @@ function onContextLost(e) {
   contextLost = true;
   stopLoop();
   pingPong = null;
+  customTextures.clear();
   displayProgram = null;
   feedbackProgram = null;
 }
@@ -540,6 +591,7 @@ function onContextRestored() {
   try {
     contextLost = false;
     buildGLPipeline();
+    self.postMessage({ type: 'needTextures' });
     drawFrame();
     if (!reducedMotion) {
       startLoopIfAllowed();
@@ -722,6 +774,21 @@ self.onmessage = function(e) {
       boostInteraction(1200);
       if (reducedMotion && !contextLost) drawFrame();
       break;
+    case 'texture':
+      uploadCustomTexture(msg.name, msg.unit, msg.bitmap, msg.width, msg.height);
+      boostInteraction(600);
+      if (reducedMotion && !contextLost) drawFrame();
+      break;
+    case 'clearTexture': {
+      const existingTex = customTextures.get(msg.name);
+      if (existingTex) {
+        if (gl && existingTex.tex) gl.deleteTexture(existingTex.tex);
+        customTextures.delete(msg.name);
+      }
+      customUniforms.set(msg.name + 'Ready', 0.0);
+      if (reducedMotion && !contextLost) drawFrame();
+      break;
+    }
     case 'reducedMotion':
       reducedMotion = !!msg.value;
       if (reducedMotion) {
@@ -766,6 +833,7 @@ self.onmessage = function(e) {
       }
       if (gl) {
         destroyPingPong();
+        destroyCustomTextures();
         if (displayProgram) gl.deleteProgram(displayProgram);
         if (feedbackProgram) gl.deleteProgram(feedbackProgram);
         if (vbo) gl.deleteBuffer(vbo);

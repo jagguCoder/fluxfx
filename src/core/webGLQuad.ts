@@ -33,6 +33,7 @@ export interface WebGLQuadOptions extends PerformanceOptions {
     adaptToSurface?: boolean;
     overlayOpacity?: number;
     uniforms?: Record<string, UniformValue>;
+    textures?: Record<string, string>;
     interactive?: boolean;
 }
 
@@ -288,6 +289,15 @@ export class WebGLQuad {
     private feedbackFloat: boolean;
 
     private customUniforms = new Map<string, UniformValue>();
+    private textureUrls = new Map<string, string>();
+    private textureUnits = new Map<string, number>();
+    private loadedImages = new Map<
+        string,
+        { url: string; img: HTMLImageElement; width: number; height: number }
+    >();
+    private mainTextures = new Map<string, { unit: number; tex: WebGLTexture }>();
+    private textureLoadTokens = new Map<string, number>();
+    private nextTextureUnit = 1;
     private mouse = BufferPool.acquireVec2(0.5, 0.5);
     private targetMouse = BufferPool.acquireVec2(0.5, 0.5);
     private mouseVel = BufferPool.acquireVec2(0, 0);
@@ -447,6 +457,7 @@ export class WebGLQuad {
 
         this.bindObservers(options.pauseWhenHidden ?? true);
         this.unsubscribeGuard = performanceGuard.onTierChange(this.handleProtectionTierChange);
+        this.syncTexturesFromOptions(options.textures);
     }
 
     private boostInteraction(durationMs = INTERACTION_BOOST_MS): void {
@@ -617,6 +628,7 @@ export class WebGLQuad {
 
         if (!lost) {
             this.destroyPingPongMain();
+            this.destroyMainTextures();
             if (this.vbo) gl.deleteBuffer(this.vbo);
             if (this.vao) gl.deleteVertexArray(this.vao);
             ShaderCache.disposeContext(gl);
@@ -644,6 +656,7 @@ export class WebGLQuad {
             }
         } else {
             this.pingPong = null;
+            this.mainTextures.clear();
             ShaderCache.disposeContext(gl);
             if (!keepPlaceholder) {
                 this.canvas.remove();
@@ -708,6 +721,7 @@ export class WebGLQuad {
         } else {
             this.initMainThreadMode(this.options, minDpr, maxDpr, enableDynamicRes);
         }
+        this.reuploadLoadedTextures();
 
         this.syncDocVisibilityListener();
         this.wakeCallback?.();
@@ -1380,6 +1394,8 @@ export class WebGLQuad {
                     if (this.reportedFrameTimeMs > 0 && targetFps > 0) {
                         performanceGuard.recordGpuFrame(this.reportedFrameTimeMs, targetFps, performance.now());
                     }
+                } else if (e.data?.type === 'needTextures') {
+                    this.reuploadLoadedTextures();
                 }
             };
 
@@ -1646,6 +1662,7 @@ export class WebGLQuad {
         });
 
         this.initMainThreadPipeline(gl);
+        this.reuploadLoadedTextures();
         this.drawMainThreadFrame();
     }
 
@@ -1659,6 +1676,7 @@ export class WebGLQuad {
         this.programEntry = null;
         this.feedbackProgramEntry = null;
         this.pingPong = null;
+        this.mainTextures.clear();
         this.vao = null;
         this.vbo = null;
         this.wakeCallback?.();
@@ -1669,6 +1687,7 @@ export class WebGLQuad {
         try {
             this.isContextLost = false;
             this.initMainThreadPipeline(this.gl);
+            this.reuploadLoadedTextures();
             this.drawMainThreadFrame();
             this.wakeCallback?.();
         } catch (err) {
@@ -1763,6 +1782,7 @@ export class WebGLQuad {
             const prevLoc = ShaderCache.getUniformLocation(gl, this.feedbackProgramEntry, 'uPrevFrame');
             if (prevLoc) gl.uniform1i(prevLoc, 0);
 
+            this.bindMainTextures(gl, this.feedbackProgramEntry);
             this.bindCommonUniformsMain(gl, this.feedbackProgramEntry, this.fboW, this.fboH);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -1784,6 +1804,7 @@ export class WebGLQuad {
             if (pfLoc) gl.uniform1i(pfLoc, 0);
         }
 
+        this.bindMainTextures(gl, this.programEntry);
         this.bindCommonUniformsMain(
             gl,
             this.programEntry,
@@ -2053,6 +2074,10 @@ export class WebGLQuad {
                 this.applyCanvasSize();
             }
             this.drawMainThreadFrame();
+        }
+
+        if (next.textures !== undefined) {
+            this.syncTexturesFromOptions(next.textures);
         }
     }
 
@@ -2528,6 +2553,205 @@ export class WebGLQuad {
         BufferPool.releaseVec2(this.targetMouse);
         BufferPool.releaseVec2(this.mouseVel);
         this.customUniforms.clear();
+        this.textureUrls.clear();
+        this.textureUnits.clear();
+        this.loadedImages.clear();
+        this.textureLoadTokens.clear();
         WebGLQuad.reclaimBudgetForWaiting();
+    }
+
+    private resolveTextureUrl(raw: string): string {
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (/^(data:|blob:)/i.test(trimmed)) return trimmed;
+        if (typeof window === 'undefined') return trimmed;
+        try {
+            return new URL(trimmed, window.location.href).href;
+        } catch {
+            return trimmed;
+        }
+    }
+
+    private destroyMainTextures(): void {
+        if (!this.gl || this.mainTextures.size === 0) {
+            this.mainTextures.clear();
+            return;
+        }
+        const gl = this.gl;
+        this.mainTextures.forEach((entry) => {
+            gl.deleteTexture(entry.tex);
+        });
+        this.mainTextures.clear();
+    }
+
+    private bindMainTextures(
+        gl: WebGL2RenderingContext,
+        entry: ReturnType<typeof ShaderCache.getOrCreateProgram>
+    ): void {
+        if (this.mainTextures.size === 0) return;
+        this.mainTextures.forEach((texEntry, name) => {
+            const loc = ShaderCache.getUniformLocation(gl, entry, name);
+            if (!loc) return;
+            gl.activeTexture(gl.TEXTURE0 + texEntry.unit);
+            gl.bindTexture(gl.TEXTURE_2D, texEntry.tex);
+            gl.uniform1i(loc, texEntry.unit);
+        });
+    }
+
+    private uploadImageTexture(
+        name: string,
+        img: HTMLImageElement,
+        width: number,
+        height: number
+    ): void {
+        if (this.isDestroyed) return;
+        let unit = this.textureUnits.get(name);
+        if (unit === undefined) {
+            unit = this.nextTextureUnit++;
+            this.textureUnits.set(name, unit);
+        }
+
+        const sizeUniform = `${name}Size`;
+        const readyUniform = `${name}Ready`;
+        this.customUniforms.set(sizeUniform, [width, height]);
+        this.customUniforms.set(readyUniform, 1.0);
+
+        if (this.isOffscreen && this.worker && typeof createImageBitmap === 'function') {
+            createImageBitmap(img)
+                .then((bitmap) => {
+                    if (this.isDestroyed || !this.isOffscreen || !this.worker) {
+                        bitmap.close();
+                        return;
+                    }
+                    this.worker.postMessage(
+                        {
+                            type: 'texture',
+                            name,
+                            unit,
+                            bitmap,
+                            width,
+                            height,
+                        },
+                        [bitmap]
+                    );
+                    this.boostInteraction(600);
+                    this.wakeCallback?.();
+                })
+                .catch(() => {
+                    // Fallback: ignore if bitmap transfer failed during teardown
+                });
+            return;
+        }
+
+        if (this.gl && !this.isContextLost) {
+            const gl = this.gl;
+            let texEntry = this.mainTextures.get(name);
+            let tex = texEntry?.tex ?? null;
+            if (!tex) {
+                tex = gl.createTexture();
+            }
+            if (tex) {
+                gl.activeTexture(gl.TEXTURE0 + unit);
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                this.mainTextures.set(name, { unit, tex });
+                this.pushUniformBatch({
+                    [sizeUniform]: [width, height],
+                    [readyUniform]: 1.0,
+                });
+                this.boostInteraction(600);
+                this.wakeCallback?.();
+                if (!this.isPaused && !this.isHiddenByViewport) {
+                    this.drawMainThreadFrame();
+                }
+            }
+        }
+    }
+
+    private reuploadLoadedTextures(): void {
+        this.loadedImages.forEach((entry, name) => {
+            this.uploadImageTexture(name, entry.img, entry.width, entry.height);
+        });
+    }
+
+    private clearTextureSlot(name: string): void {
+        this.textureUrls.delete(name);
+        this.loadedImages.delete(name);
+        this.textureLoadTokens.set(name, (this.textureLoadTokens.get(name) ?? 0) + 1);
+        this.customUniforms.set(`${name}Ready`, 0.0);
+
+        if (this.isOffscreen && this.worker) {
+            this.worker.postMessage({ type: 'clearTexture', name });
+        } else if (this.gl && !this.isContextLost) {
+            const existing = this.mainTextures.get(name);
+            if (existing) {
+                this.gl.deleteTexture(existing.tex);
+                this.mainTextures.delete(name);
+            }
+            this.pushUniformBatch({ [`${name}Ready`]: 0.0 });
+        }
+    }
+
+    private syncTexturesFromOptions(textures?: Record<string, string>): void {
+        if (!textures || typeof window === 'undefined' || typeof Image === 'undefined') return;
+
+        for (const [name, rawUrl] of Object.entries(textures)) {
+            const resolved = rawUrl ? this.resolveTextureUrl(rawUrl) : '';
+            const prevUrl = this.textureUrls.get(name) ?? '';
+
+            if (!resolved) {
+                if (prevUrl) {
+                    this.clearTextureSlot(name);
+                } else {
+                    this.customUniforms.set(`${name}Ready`, 0.0);
+                }
+                continue;
+            }
+
+            if (resolved === prevUrl) {
+                continue;
+            }
+
+            this.textureUrls.set(name, resolved);
+            if (!this.customUniforms.has(`${name}Ready`)) {
+                this.customUniforms.set(`${name}Ready`, 0.0);
+            }
+
+            const token = (this.textureLoadTokens.get(name) ?? 0) + 1;
+            this.textureLoadTokens.set(name, token);
+
+            const img = new Image();
+            if (!/^(data:|blob:)/i.test(resolved)) {
+                try {
+                    const parsed = new URL(resolved, window.location.href);
+                    if (parsed.origin !== window.location.origin) {
+                        img.crossOrigin = 'anonymous';
+                    }
+                } catch {
+                    // ignore invalid URL parse
+                }
+            }
+            img.decoding = 'async';
+
+            img.onload = () => {
+                if (this.isDestroyed || this.textureLoadTokens.get(name) !== token) return;
+                const w = img.naturalWidth || img.width || 1;
+                const h = img.naturalHeight || img.height || 1;
+                this.loadedImages.set(name, { url: resolved, img, width: w, height: h });
+                this.uploadImageTexture(name, img, w, h);
+            };
+
+            img.onerror = () => {
+                if (this.isDestroyed || this.textureLoadTokens.get(name) !== token) return;
+                console.warn(`[FluxFX] Failed to load texture "${name}" from: ${resolved}`);
+            };
+
+            img.src = resolved;
+        }
     }
 }

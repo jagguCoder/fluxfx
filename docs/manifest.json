@@ -17,7 +17,7 @@
     },
     {
       "id": "effects-catalog",
-      "title": "Effects Catalog — Saare 7 FluxFX Effects",
+      "title": "Effects Catalog — Saare 11 FluxFX Effects",
       "type": "catalog",
       "tags": [
         "catalog",
@@ -34,8 +34,12 @@
         "effect-fluid",
         "effect-ink",
         "effect-aetheria",
+        "effect-prism-3d",
+        "effect-brush-reveal",
+        "effect-spotlight",
         "effect-tilt-3d",
-        "effect-magnetic"
+        "effect-magnetic",
+        "effect-depth-carousel"
       ],
       "path": "effects/_catalog.md"
     },
@@ -160,6 +164,109 @@
         "usage-html"
       ],
       "path": "effects/liquid-metal.md"
+    },
+    {
+      "id": "effect-prism-3d",
+      "title": "prism-3d — WebGL2 3D Raymarched Sculpture Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "prism-3d",
+        "3d",
+        "raymarching",
+        "sdf",
+        "webgl2",
+        "shader",
+        "sculpture",
+        "glass",
+        "chrome",
+        "cursor-reactive"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-liquid-metal",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/prism-3d.md"
+    },
+    {
+      "id": "effect-brush-reveal",
+      "title": "brush-reveal — WebGL2 Dual-Image Cursor Brush Dissolve Effect",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "brush-reveal",
+        "webgl2",
+        "ping-pong",
+        "fbo",
+        "dual-image",
+        "cursor-brush",
+        "reveal",
+        "dissolve",
+        "portrait",
+        "cutout",
+        "ai-prompts",
+        "hero"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-ink",
+        "effect-fluid",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/brush-reveal.md"
+    },
+    {
+      "id": "effect-spotlight",
+      "title": "spotlight — WebGL2 Studio Cyclorama Spotlight Backdrop",
+      "type": "effect",
+      "category": "webgl",
+      "tags": [
+        "spotlight",
+        "webgl2",
+        "studio",
+        "cyclorama",
+        "halo",
+        "lookbook",
+        "hero",
+        "cursor-reactive",
+        "palette-tween"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-depth-carousel",
+        "effect-aurora",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/spotlight.md"
+    },
+    {
+      "id": "effect-depth-carousel",
+      "title": "depth-carousel — DOM 3D Perspective Character & Card Carousel",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "depth-carousel",
+        "dom",
+        "3d",
+        "carousel",
+        "parallax",
+        "lookbook",
+        "showcase",
+        "zero-cpu",
+        "focus-mode"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-spotlight",
+        "effect-tilt-3d",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/depth-carousel.md"
     },
     {
       "id": "effect-magnetic",

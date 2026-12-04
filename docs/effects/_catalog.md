@@ -1,14 +1,14 @@
 ---
 id: effects-catalog
-title: Effects Catalog — Saare 7 FluxFX Effects
+title: Effects Catalog — Saare 11 FluxFX Effects
 type: catalog
 tags: [catalog, effects, list, webgl, dom, react-component, props]
-related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-tilt-3d, effect-magnetic]
+related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-magnetic, effect-depth-carousel]
 ---
 
 # Effects Catalog
 
-FluxFX mein total 7 effects hain: 5 WebGL aur 2 DOM.
+FluxFX mein total 11 effects hain: 8 WebGL aur 3 DOM.
 
 ## WebGL Effects
 
@@ -19,6 +19,9 @@ FluxFX mein total 7 effects hain: 5 WebGL aur 2 DOM.
 | `fluid` | `<Fluid/>` | `speed`, `quality`, `colors`, `swirl`, `dissipation`, `radius` | Ping-Pong FBO fluid simulation with cursor velocity trails aur click-hold splash. |
 | `ink` | `<Ink/>` | `speed`, `quality`, `colors`, `curl`, `dissipation`, `radius` | Pigment dispersion, vorticity curl tendrils, aur subtle gradient refraction. |
 | `aetheria` | `<Aetheria/>` | `speed`, `quality`, `colors`, `bgColor`, `lightMode`, `absorptionGain`, `curl`, `dissipation`, `radius` | Ambient curving ink ribbons + Beer-Lambert light absorption (light backdrop) ya luminous glow (dark backdrop). |
+| `prism-3d` | `<Prism3D/>` | `shape`, `depth`, `gloss`, `distortion`, `speed`, `quality`, `colors` | 3D raymarched SDF sculpture (prism/torus/orb) with studio lighting, AO, aur cursor 3D orbit. |
+| `brush-reveal` | `<BrushReveal/>` | `baseImage`, `revealImage`, `radius`, `softness`, `edgeNoise`, `dissipation`, `fit`, `position` | Ping-Pong FBO dual-image cursor brush dissolve reveal (e.g. Human ↔ Robot) with self-healing trail. |
+| `spotlight` | `<Spotlight/>` | `colors`, `spotRadius`, `spotIntensity`, `spotPosition`, `bgColor` | Studio cyclorama radial spotlight halo with cursor shift aur zero-recreate palette transitions. |
 
 ## DOM Effects
 
@@ -26,6 +29,7 @@ FluxFX mein total 7 effects hain: 5 WebGL aur 2 DOM.
 |---|---|---|---|
 | `tilt-3d` | `<TiltCard/>` | `maxTilt`, `scale`, `glare`, `speed` | Pointer-based 3D perspective tilt aur optional glare highlight. |
 | `magnetic` | `<Magnetic/>` | `strength`, `speed` | Buttons aur interactive elements ko cursor ke paas subtle magnetic pull deta hai. |
+| `depth-carousel` | `<DepthCarousel/>` | `activeIndex`, `focused`, `spread`, `depthScale`, `curve`, `parallax` | 3D curved character/card depth carousel with pointer parallax aur focus detail transition (`0%` idle CPU). |
 
 ## Kab Kaunsa Effect Use Karein
 
@@ -36,6 +40,10 @@ FluxFX mein total 7 effects hain: 5 WebGL aur 2 DOM.
 | `fluid` | Interactive hero sections, creative playgrounds, motion-heavy landing pages. |
 | `ink` | Artistic sections, editorial/creative banners, interactive canvases. |
 | `aetheria` | Light/cream ya dark hero sections jahan natural ink-in-water look chahiye. |
+| `prism-3d` | Hero sections, 3D product showcases, interactive dark/light canvases. |
+| `brush-reveal` | Interactive dual-image hero portraits (Human ↔ Robot), product X-ray reveals, before/after showcases. |
+| `spotlight` | Character lookbooks, studio product stages, dynamic color-shifting hero backdrops. |
+| `depth-carousel` | 3D anime/fashion lookbooks, multi-character showcases, interactive product carousels. |
 | `tilt-3d` | Feature cards, pricing cards, portfolio previews, combo cards. |
 | `magnetic` | Primary CTAs, hero buttons, navbar/action buttons. |
 

@@ -4,6 +4,14 @@ export type ThemeMode = 'auto' | 'light' | 'dark';
 
 export type LayerMode = 'background' | 'overlay';
 
+export type PrismShape = 'prism' | 'torus' | 'orb';
+
+export type DeviceTarget = 'all' | 'desktop' | 'mobile' | 'tablet';
+
+export type ImageFitMode = 'cover' | 'contain';
+
+export type ImagePosition = 'center' | 'top' | 'bottom';
+
 export type UniformValue =
     | number
     | [number, number]
@@ -26,6 +34,18 @@ export interface PerformanceOptions {
     respectReducedMotion?: boolean;
     /** Track container scroll progress (uScroll) and velocity (uScrollVel) (default: false) */
     trackScroll?: boolean;
+    /** Target specific device class: 'all' | 'desktop' | 'mobile' | 'tablet' (default: 'all') */
+    device?: DeviceTarget;
+    /** Minimum viewport width in px required to mount/run the effect */
+    minWidth?: number;
+    /** Maximum viewport width in px allowed to mount/run the effect */
+    maxWidth?: number;
+    /** Shortcut: disable effect cleanly on mobile viewports (< mobileBreakpoint) */
+    disableOnMobile?: boolean;
+    /** Shortcut: disable effect cleanly on desktop viewports (>= mobileBreakpoint) */
+    disableOnDesktop?: boolean;
+    /** Viewport breakpoint in px separating mobile vs desktop (default: 768) */
+    mobileBreakpoint?: number;
 }
 
 
@@ -74,5 +94,32 @@ export interface FXOptions extends PerformanceOptions {
     perspective?: number;
     glare?: boolean;
     strength?: number;
+    shape?: PrismShape;
+    depth?: number;
+    gloss?: number;
+    distortion?: number;
+    baseImage?: string;
+    revealImage?: string;
+    image?: string;
+    fit?: ImageFitMode;
+    position?: ImagePosition;
+    softness?: number;
+    edgeNoise?: number;
+    edgeGlow?: number;
+    ambient?: boolean;
+    clickReveal?: boolean;
+    activeIndex?: number;
+    focused?: boolean;
+    wrap?: boolean;
+    spread?: number;
+    depthScale?: number;
+    curve?: number;
+    parallax?: boolean | number;
+    focusOffsetX?: number;
+    focusScale?: number;
+    spotRadius?: number;
+    spotIntensity?: number;
+    spotPosition?: [number, number] | 'center' | 'left' | 'right';
+    onChange?: (detail: { index: number; focused: boolean; element: HTMLElement | null }) => void;
     [key: string]: unknown;
 }

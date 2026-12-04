@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxFX — Prism3D Live Demo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070a16;
+      --panel: rgba(15, 23, 42, 0.72);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    html.light {
+      color-scheme: light;
+      --bg: #f5f3ee;
+      --panel: rgba(255, 255, 255, 0.78);
+      --border: rgba(15, 23, 42, 0.14);
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #4f46e5;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    .hero {
+      position: relative;
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px;
+    }
+    .header, .controls {
+      position: relative;
+      z-index: 2;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .stats {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.5;
+      min-width: 210px;
+    }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      align-items: center;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <section
+    id="prism-hero"
+    class="hero"
+    data-fx="prism-3d"
+    data-fx-shape="prism"
+    data-fx-depth="1.05"
+    data-fx-gloss="1.15"
+    data-fx-distortion="0.35"
+    data-fx-quality="high"
+  >
+    <div class="header">
+      <div>
+        <span class="badge">FluxFX • Built Bundle Demo</span>
+        <h1>Prism3D Raymarched SDF</h1>
+        <p class="subtitle">Move cursor to orbit 3D camera • Click &amp; hold to zoom in</p>
+      </div>
+      <div class="stats" id="stats-box">Loading FluxFX stats...</div>
+    </div>
+
+    <div class="controls">
+      <div class="group">
+        <label>Shape</label>
+        <div class="btn-row" id="shape-buttons">
+          <button type="button" data-shape="prism" class="active">Prism</button>
+          <button type="button" data-shape="torus">Torus</button>
+          <button type="button" data-shape="orb">Orb</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <label>Theme</label>
+        <div class="btn-row">
+          <button type="button" id="theme-toggle">Switch to Light</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <label>Depth <span id="depth-val">1.05</span></label>
+        <input id="depth-range" type="range" min="0.55" max="1.8" step="0.05" value="1.05" />
+      </div>
+
+      <div class="group">
+        <label>Gloss <span id="gloss-val">1.15</span></label>
+        <input id="gloss-range" type="range" min="0.2" max="2.0" step="0.05" value="1.15" />
+      </div>
+
+      <div class="group">
+        <label>Distortion <span id="dist-val">0.35</span></label>
+        <input id="dist-range" type="range" min="0" max="1.0" step="0.05" value="0.35" />
+      </div>
+    </div>
+  </section>
+
+  <script src="./dist/fluxfx.min.js"></script>
+  <script>
+    const hero = document.getElementById('prism-hero');
+    const statsBox = document.getElementById('stats-box');
+
+    const state = {
+      shape: 'prism',
+      depth: 1.05,
+      gloss: 1.15,
+      distortion: 0.35,
+      quality: 'high',
+    };
+
+    function syncPrism() {
+      if (window.FluxFX) {
+        window.FluxFX.update(hero, 'prism-3d', state);
+      }
+    }
+
+    document.getElementById('shape-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-shape]');
+      if (!btn) return;
+      state.shape = btn.dataset.shape;
+      document.querySelectorAll('#shape-buttons button').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      syncPrism();
+    });
+
+    const themeBtn = document.getElementById('theme-toggle');
+    themeBtn.addEventListener('click', () => {
+      const isLight = document.documentElement.classList.toggle('light');
+      themeBtn.textContent = isLight ? 'Switch to Dark' : 'Switch to Light';
+    });
+
+    function bindSlider(id, valId, key) {
+      const el = document.getElementById(id);
+      const out = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        const num = parseFloat(el.value);
+        state[key] = num;
+        out.textContent = num.toFixed(2);
+        syncPrism();
+      });
+    }
+
+    bindSlider('depth-range', 'depth-val', 'depth');
+    bindSlider('gloss-range', 'gloss-val', 'gloss');
+    bindSlider('dist-range', 'dist-val', 'distortion');
+
+    setInterval(() => {
+      if (!window.FluxFX) return;
+      const s = window.FluxFX.getStats();
+      statsBox.innerHTML =
+        `registered: ${s.registered} | mounted: ${s.mounted}<br>` +
+        `fps: ${s.fps} (${s.frameTimeMs}ms)<br>` +
+        `webglContexts: ${s.webglContexts}/${s.maxWebGLContexts} | tier: ${s.protectionLabel}`;
+    }, 350);
+  </script>
+</body>
+</html>

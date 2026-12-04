@@ -7,10 +7,11 @@ interface ActiveEntry {
     el: HTMLElement;
     name: string;
     plugin: FXPlugin;
-    instance: FXInstance;
+    instance: FXInstance | null;
     options: FXOptions;
     visible: boolean;
     faulted: boolean;
+    unobserve: (() => void) | null;
     destroy: () => void;
 }
 
@@ -39,6 +40,144 @@ export class FluxEngine {
     private visibilityCallbacks = new WeakMap<Element, Set<(visible: boolean) => void>>();
     private removeTicker: (() => void) | null = null;
     private removeVisibilitySub: (() => void) | null = null;
+    private hasResizeListener = false;
+    private resizeRaf = 0;
+
+    private isDeviceAllowed(options: FXOptions): boolean {
+        if (typeof window === 'undefined') return true;
+        const width = window.innerWidth || document.documentElement?.clientWidth || 1024;
+        const bp =
+            typeof options.mobileBreakpoint === 'number' && options.mobileBreakpoint > 0
+                ? options.mobileBreakpoint
+                : 768;
+
+        if (options.disableOnMobile && width < bp) return false;
+        if (options.disableOnDesktop && width >= bp) return false;
+
+        const device = typeof options.device === 'string' ? options.device.trim().toLowerCase() : 'all';
+        if (device === 'desktop' && width < bp) return false;
+        if (device === 'mobile' && width >= bp) return false;
+        if (device === 'tablet' && (width < bp || width >= 1024)) return false;
+
+        if (typeof options.minWidth === 'number' && width < options.minWidth) return false;
+        if (typeof options.maxWidth === 'number' && width > options.maxWidth) return false;
+        return true;
+    }
+
+    private hasDeviceConstraints(options: FXOptions): boolean {
+        return Boolean(
+            (options.device && options.device !== 'all') ||
+                options.disableOnMobile ||
+                options.disableOnDesktop ||
+                typeof options.minWidth === 'number' ||
+                typeof options.maxWidth === 'number'
+        );
+    }
+
+    private mountEntryInstance(entry: ActiveEntry): boolean {
+        if (entry.instance) return true;
+        try {
+            const instance = entry.plugin.mount(entry.el, entry.options);
+            entry.instance = instance;
+            entry.faulted = false;
+            this.bindWake(entry);
+            this.attachEntryObserver(entry);
+            if (!entry.visible || Ticker.isHidden) {
+                instance.pause?.();
+            }
+            return true;
+        } catch (err) {
+            entry.faulted = true;
+            console.error(`[FluxFX] Failed to mount "${entry.name}":`, err);
+            return false;
+        }
+    }
+
+    private unmountEntryInstance(entry: ActiveEntry): void {
+        entry.unobserve?.();
+        entry.unobserve = null;
+        if (!entry.instance) return;
+        try {
+            entry.instance.destroy();
+        } catch (err) {
+            console.error(`[FluxFX] Device toggle cleanup error in "${entry.name}":`, err);
+        }
+        entry.instance = null;
+        entry.visible = true;
+    }
+
+    private attachEntryObserver(entry: ActiveEntry): void {
+        const pauseWhenHidden = entry.options.pauseWhenHidden ?? true;
+        if (!pauseWhenHidden || entry.unobserve) return;
+        const observer = this.ensureObserver();
+        if (!observer) return;
+
+        let cbs = this.visibilityCallbacks.get(entry.el);
+        if (!cbs) {
+            cbs = new Set();
+            this.visibilityCallbacks.set(entry.el, cbs);
+            observer.observe(entry.el);
+        }
+
+        const onVis = (visible: boolean) => {
+            entry.visible = visible;
+            if (!entry.instance) return;
+            if (visible && !Ticker.isHidden) {
+                entry.instance.resume?.();
+            } else {
+                entry.instance.pause?.();
+            }
+            this.syncTickerState();
+        };
+        cbs.add(onVis);
+
+        entry.unobserve = () => {
+            cbs?.delete(onVis);
+            if (cbs && cbs.size === 0) {
+                observer.unobserve(entry.el);
+                this.visibilityCallbacks.delete(entry.el);
+            }
+        };
+    }
+
+    private handleViewportResize = (): void => {
+        if (this.resizeRaf) return;
+        this.resizeRaf = requestAnimationFrame(() => {
+            this.resizeRaf = 0;
+            let changed = false;
+            this.activeSet.forEach((entry) => {
+                if (!this.hasDeviceConstraints(entry.options)) return;
+                const allowed = this.isDeviceAllowed(entry.options);
+                if (allowed && !entry.instance) {
+                    if (this.mountEntryInstance(entry)) changed = true;
+                } else if (!allowed && entry.instance) {
+                    this.unmountEntryInstance(entry);
+                    changed = true;
+                }
+            });
+            if (changed) this.syncTickerState();
+        });
+    };
+
+    private syncResizeWatcher(): void {
+        if (typeof window === 'undefined') return;
+        let needed = false;
+        this.activeSet.forEach((entry) => {
+            if (!needed && this.hasDeviceConstraints(entry.options)) needed = true;
+        });
+
+        if (needed && !this.hasResizeListener) {
+            window.addEventListener('resize', this.handleViewportResize, { passive: true });
+            this.hasResizeListener = true;
+        } else if (!needed && this.hasResizeListener) {
+            window.removeEventListener('resize', this.handleViewportResize);
+            this.hasResizeListener = false;
+            if (this.resizeRaf) {
+                cancelAnimationFrame(this.resizeRaf);
+                this.resizeRaf = 0;
+            }
+        }
+    }
 
     private ensureObserver(): IntersectionObserver | null {
         if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
@@ -64,7 +203,7 @@ export class FluxEngine {
         if (this.removeVisibilitySub) return;
         this.removeVisibilitySub = Ticker.onVisibilityChange((hidden) => {
             this.activeSet.forEach((entry) => {
-                if (entry.faulted) return;
+                if (entry.faulted || !entry.instance) return;
                 if (hidden) {
                     entry.instance.pause?.();
                 } else if (entry.visible) {
@@ -79,7 +218,7 @@ export class FluxEngine {
         let needsTick = false;
         this.activeSet.forEach((entry) => {
             if (needsTick) return;
-            if (!entry.visible || entry.faulted || !entry.instance.update) return;
+            if (!entry.visible || entry.faulted || !entry.instance?.update) return;
             if (entry.instance.isIdle?.()) return;
             needsTick = true;
         });
@@ -101,7 +240,7 @@ export class FluxEngine {
             let anyStillActive = false;
 
             this.activeSet.forEach((entry) => {
-                if (!entry.visible || entry.faulted || !entry.instance.update) return;
+                if (!entry.visible || entry.faulted || !entry.instance?.update) return;
                 if (entry.instance.isIdle?.()) return;
                 try {
                     entry.instance.update(timeSec, deltaSec);
@@ -124,6 +263,7 @@ export class FluxEngine {
 
     private cleanupEmptyEngine(): void {
         this.syncTickerState();
+        this.syncResizeWatcher();
         if (this.activeSet.size === 0 && this.removeVisibilitySub) {
             this.removeVisibilitySub();
             this.removeVisibilitySub = null;
@@ -131,7 +271,7 @@ export class FluxEngine {
     }
 
     private bindWake(entry: ActiveEntry): void {
-        entry.instance.onWake?.(() => {
+        entry.instance?.onWake?.(() => {
             if (this.activeSet.has(entry)) {
                 this.syncTickerState();
             }
@@ -161,6 +301,10 @@ export class FluxEngine {
         const isDocHidden = Ticker.isHidden;
 
         this.activeSet.forEach((entry) => {
+            if (!entry.instance) {
+                pausedEffects++;
+                return;
+            }
             if (entry.visible) visible++;
             const isIdle = entry.instance.isIdle?.() ?? false;
             if (isDocHidden || !entry.visible || entry.faulted || isIdle) {
@@ -229,81 +373,38 @@ export class FluxEngine {
             prev.destroy();
         }
 
-        let instance: FXInstance;
-        try {
-            instance = plugin.mount(el, options);
-        } catch (err) {
-            console.error(`[FluxFX] Failed to mount "${name}":`, err);
-            return () => { };
-        }
-
-        const pauseWhenHidden = options.pauseWhenHidden ?? true;
-        let unobserve: (() => void) | null = null;
         let isCleanedUp = false;
 
         const entry: ActiveEntry = {
             el,
             name,
             plugin,
-            instance,
+            instance: null,
             options: { ...options },
             visible: true,
             faulted: false,
+            unobserve: null,
             destroy: () => {
                 if (isCleanedUp) return;
                 isCleanedUp = true;
-                unobserve?.();
+                this.unmountEntryInstance(entry);
                 this.activeSet.delete(entry);
                 map?.delete(name);
-                try {
-                    entry.instance.destroy();
-                } catch (err) {
-                    console.error(`[FluxFX] Cleanup error in "${name}":`, err);
-                }
                 this.cleanupEmptyEngine();
             },
         };
 
-        if (pauseWhenHidden) {
-            const observer = this.ensureObserver();
-            if (observer) {
-                let cbs = this.visibilityCallbacks.get(el);
-                if (!cbs) {
-                    cbs = new Set();
-                    this.visibilityCallbacks.set(el, cbs);
-                    observer.observe(el);
-                }
-
-                const onVis = (visible: boolean) => {
-                    entry.visible = visible;
-                    if (visible && !Ticker.isHidden) {
-                        entry.instance.resume?.();
-                    } else {
-                        entry.instance.pause?.();
-                    }
-                    this.syncTickerState();
-                };
-                cbs.add(onVis);
-
-                unobserve = () => {
-                    cbs?.delete(onVis);
-                    if (cbs && cbs.size === 0) {
-                        observer.unobserve(el);
-                        this.visibilityCallbacks.delete(el);
-                    }
-                };
+        if (this.isDeviceAllowed(entry.options)) {
+            if (!this.mountEntryInstance(entry)) {
+                map?.delete(name);
+                return () => { };
             }
         }
 
         map.set(name, entry);
         this.activeSet.add(entry);
-        this.bindWake(entry);
         this.ensureVisibilitySub();
-
-        if (Ticker.isHidden) {
-            entry.instance.pause?.();
-        }
-
+        this.syncResizeWatcher();
         this.syncTickerState();
 
         return entry.destroy;
@@ -320,6 +421,19 @@ export class FluxEngine {
 
         entry.options = { ...entry.options, ...options };
         const merged = entry.options;
+        this.syncResizeWatcher();
+
+        const allowed = this.isDeviceAllowed(merged);
+        if (!allowed) {
+            this.unmountEntryInstance(entry);
+            this.syncTickerState();
+            return true;
+        }
+        if (!entry.instance) {
+            const ok = this.mountEntryInstance(entry);
+            this.syncTickerState();
+            return ok;
+        }
 
         if (entry.instance.setOptions) {
             try {
@@ -401,6 +515,13 @@ export class FluxEngine {
             'dynamicResolution',
             'pauseWhenHidden',
             'respectReducedMotion',
+            'ambient',
+            'clickReveal',
+            'focused',
+            'wrap',
+            'clickToFocus',
+            'disableOnMobile',
+            'disableOnDesktop',
         ]);
         const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors']);
 

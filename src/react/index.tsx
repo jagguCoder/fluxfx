@@ -2,7 +2,15 @@
 
 import React, { useEffect, useRef } from 'react';
 import { FluxFX, type FXOptions } from '../index';
-import type { LayerMode, QualityLevel, ThemeMode } from '../core/types';
+import type {
+    DeviceTarget,
+    ImageFitMode,
+    ImagePosition,
+    LayerMode,
+    PrismShape,
+    QualityLevel,
+    ThemeMode,
+} from '../core/types';
 
 export function useFX<T extends HTMLElement = HTMLDivElement>(
     effect: string | string[],
@@ -59,7 +67,45 @@ export function useFX<T extends HTMLElement = HTMLDivElement>(
     return ref;
 }
 
-export interface WebGLCommonProps extends React.HTMLAttributes<HTMLElement> {
+export interface DeviceTargetingProps {
+    /** Target device class: 'all' | 'desktop' | 'mobile' | 'tablet' (default: 'all') */
+    device?: DeviceTarget;
+    /** Minimum viewport width in px required to run effect */
+    minWidth?: number;
+    /** Maximum viewport width in px allowed to run effect */
+    maxWidth?: number;
+    /** Disable effect cleanly on mobile viewports (< mobileBreakpoint) */
+    disableOnMobile?: boolean;
+    /** Disable effect cleanly on desktop viewports (>= mobileBreakpoint) */
+    disableOnDesktop?: boolean;
+    /** Viewport breakpoint in px (default: 768) */
+    mobileBreakpoint?: number;
+}
+
+function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
+    const {
+        device,
+        minWidth,
+        maxWidth,
+        disableOnMobile,
+        disableOnDesktop,
+        mobileBreakpoint,
+        ...domRest
+    } = props;
+    return {
+        deviceOpts: {
+            device,
+            minWidth,
+            maxWidth,
+            disableOnMobile,
+            disableOnDesktop,
+            mobileBreakpoint,
+        },
+        domRest,
+    };
+}
+
+export interface WebGLCommonProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
     as?: React.ElementType;
     speed?: number;
     quality?: QualityLevel;
@@ -112,6 +158,7 @@ export function Aurora({
     children,
     ...rest
 }: AuroraProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'aurora',
         {
@@ -130,11 +177,12 @@ export function Aurora({
             overlayOpacity,
             interactive,
             respectReducedMotion,
+            ...deviceOpts,
         },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
 }
 
 export interface LiquidMetalProps extends WebGLCommonProps {}
@@ -160,6 +208,7 @@ export function LiquidMetal({
     children,
     ...rest
 }: LiquidMetalProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'liquid-metal',
         {
@@ -178,11 +227,12 @@ export function LiquidMetal({
             overlayOpacity,
             interactive,
             respectReducedMotion,
+            ...deviceOpts,
         },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
 }
 
 export interface FluidProps extends WebGLCommonProps {
@@ -218,6 +268,7 @@ export function Fluid({
     children,
     ...rest
 }: FluidProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'fluid',
         {
@@ -239,14 +290,15 @@ export function Fluid({
             swirl,
             interactive,
             respectReducedMotion,
+            ...deviceOpts,
         },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
 }
 
-export interface TiltCardProps extends React.HTMLAttributes<HTMLElement> {
+export interface TiltCardProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
     as?: React.ElementType;
     maxTilt?: number;
     scale?: number;
@@ -267,16 +319,17 @@ export function TiltCard({
     children,
     ...rest
 }: TiltCardProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'tilt-3d',
-        { maxTilt, scale, perspective, glare, respectReducedMotion },
+        { maxTilt, scale, perspective, glare, respectReducedMotion, ...deviceOpts },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
 }
 
-export interface MagneticProps extends React.HTMLAttributes<HTMLElement> {
+export interface MagneticProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
     as?: React.ElementType;
     strength?: number;
     respectReducedMotion?: boolean;
@@ -292,11 +345,16 @@ export function Magnetic({
     children,
     ...rest
 }: MagneticProps) {
-    const ref = useFX<HTMLElement>('magnetic', { strength, respectReducedMotion }, disabled);
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'magnetic',
+        { strength, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
 
     return React.createElement(
         as,
-        { ref, style: { display: 'inline-block', ...style }, ...rest },
+        { ref, style: { display: 'inline-block', ...style }, ...domRest },
         children
     );
 }
@@ -334,6 +392,7 @@ export function Ink({
     children,
     ...rest
 }: InkProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'ink',
         {
@@ -355,11 +414,12 @@ export function Ink({
             curl,
             interactive,
             respectReducedMotion,
+            ...deviceOpts,
         },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
 }
 
 export interface AetheriaProps extends WebGLCommonProps {
@@ -401,6 +461,7 @@ export function Aetheria({
     children,
     ...rest
 }: AetheriaProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'aetheria',
         {
@@ -424,9 +485,326 @@ export function Aetheria({
             curl,
             interactive,
             respectReducedMotion,
+            ...deviceOpts,
         },
         disabled
     );
 
-    return React.createElement(as, { ref, ...rest }, children);
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface Prism3DProps extends WebGLCommonProps {
+    /** 3D SDF sculpture geometry: 'prism' | 'torus' | 'orb' (default: 'prism') */
+    shape?: PrismShape;
+    /** Camera zoom/depth scale (default: 1.0) */
+    depth?: number;
+    /** Specular & iridescent gloss intensity (default: 1.0) */
+    gloss?: number;
+    /** 3D surface twist/displacement strength (default: 0.35) */
+    distortion?: number;
+}
+
+export function Prism3D({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#6366f1', '#06b6d4', '#f472b6'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    shape = 'prism',
+    depth = 1.0,
+    gloss = 1.0,
+    distortion = 0.35,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: Prism3DProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'prism-3d',
+        {
+            speed,
+            quality,
+            colors,
+            bgColor,
+            theme,
+            lightColors,
+            darkColors,
+            scrollColors,
+            trackScroll,
+            layer,
+            preserveBg,
+            adaptToSurface,
+            overlayOpacity,
+            shape,
+            depth,
+            gloss,
+            distortion,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface BrushRevealProps extends WebGLCommonProps {
+    /** Default / front image URL (e.g. human portrait) */
+    baseImage: string;
+    /** Hidden / revealed image URL underneath (e.g. aligned robot portrait) */
+    revealImage: string;
+    /** Brush radius relative to container height (default: 0.13) */
+    radius?: number;
+    /** Edge feather softness of the dissolve transition (default: 0.22) */
+    softness?: number;
+    /** Organic noise dissolve amount along the brush boundary (default: 0.38) */
+    edgeNoise?: number;
+    /** Luminous accent intensity along the dissolving edge (default: 0.24) */
+    edgeGlow?: number;
+    /** Trail retention before closing back up: 0.90 (fast) to 0.999 (persistent) (default: 0.985) */
+    dissipation?: number;
+    /** Image aspect fitting mode: 'cover' | 'contain' (default: 'cover') */
+    fit?: ImageFitMode;
+    /** Image alignment inside container: 'center' | 'top' | 'bottom' (default: 'center') */
+    position?: ImagePosition;
+    /** Enable slow ambient idle brush sweep when pointer is inactive (default: false) */
+    ambient?: boolean;
+    /** Expand brush radius while holding click/touch (default: true) */
+    clickReveal?: boolean;
+}
+
+export function BrushReveal({
+    as = 'section',
+    baseImage,
+    revealImage,
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#ff6b2b', '#ffd166', '#ffffff'],
+    bgColor = 'transparent',
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    radius = 0.13,
+    softness = 0.22,
+    edgeNoise = 0.38,
+    edgeGlow = 0.24,
+    dissipation = 0.985,
+    fit = 'cover',
+    position = 'center',
+    ambient = false,
+    clickReveal = true,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: BrushRevealProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'brush-reveal',
+        {
+            baseImage,
+            revealImage,
+            speed,
+            quality,
+            colors,
+            bgColor,
+            theme,
+            lightColors,
+            darkColors,
+            scrollColors,
+            trackScroll,
+            layer,
+            preserveBg,
+            adaptToSurface,
+            overlayOpacity,
+            radius,
+            softness,
+            edgeNoise,
+            edgeGlow,
+            dissipation,
+            fit,
+            position,
+            ambient,
+            clickReveal,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface SpotlightProps extends WebGLCommonProps {
+    /** Spotlight halo radius in normalized height units (default: 0.62) */
+    spotRadius?: number;
+    /** Spotlight brightness intensity (default: 1.0) */
+    spotIntensity?: number;
+    /** Spotlight origin: 'center' | 'left' | 'right' | [x, y] (default: 'center') */
+    spotPosition?: [number, number] | 'center' | 'left' | 'right';
+}
+
+export function Spotlight({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#14161a', '#4b5563', '#f8fafc'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    spotRadius = 0.62,
+    spotIntensity = 1.0,
+    spotPosition = 'center',
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: SpotlightProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'spotlight',
+        {
+            speed,
+            quality,
+            colors,
+            bgColor,
+            theme,
+            lightColors,
+            darkColors,
+            scrollColors,
+            trackScroll,
+            layer,
+            preserveBg,
+            adaptToSurface,
+            overlayOpacity,
+            spotRadius,
+            spotIntensity,
+            spotPosition,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface DepthCarouselProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    /** Index of the centered foreground item (default: 0) */
+    activeIndex?: number;
+    /** Focus mode: zooms active item to left-center & fades others for detail panels */
+    focused?: boolean;
+    /** Wrap around seamlessly from last slide to first (default: true) */
+    wrap?: boolean;
+    /** Toggle focus mode when clicking the centered active slide (default: true) */
+    clickToFocus?: boolean;
+    /** Horizontal spread percentage per step from center (default: 25) */
+    spread?: number;
+    /** Scale reduction per depth step (default: 0.22) */
+    depthScale?: number;
+    /** Y-axis rotation curve angle in degrees per step (default: 10) */
+    curve?: number;
+    /** Pointer parallax shift in px, or false to disable (default: 18) */
+    parallax?: boolean | number;
+    /** Horizontal shift % of active slide in focused mode (default: -15) */
+    focusOffsetX?: number;
+    /** Scale multiplier of active slide in focused mode (default: 1.07) */
+    focusScale?: number;
+    /** CSS 3D perspective in px (default: 1100) */
+    perspective?: number;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+    /** Fired when active slide index or focus state changes */
+    onSlideChange?: (detail: { index: number; focused: boolean; element: HTMLElement | null }) => void;
+}
+
+export function DepthCarousel({
+    as = 'div',
+    activeIndex = 0,
+    focused = false,
+    wrap = true,
+    clickToFocus = true,
+    spread = 25,
+    depthScale = 0.22,
+    curve = 10,
+    parallax = 18,
+    focusOffsetX = -15,
+    focusScale = 1.07,
+    perspective = 1100,
+    respectReducedMotion = true,
+    disabled = false,
+    onSlideChange,
+    children,
+    ...rest
+}: DepthCarouselProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onChangeRef = useRef(onSlideChange);
+    onChangeRef.current = onSlideChange;
+
+    const ref = useFX<HTMLElement>(
+        'depth-carousel',
+        {
+            activeIndex,
+            focused,
+            wrap,
+            clickToFocus,
+            spread,
+            depthScale,
+            curve,
+            parallax,
+            focusOffsetX,
+            focusScale,
+            perspective,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const handler = (e: Event) => {
+            const custom = e as CustomEvent<{
+                index: number;
+                focused: boolean;
+                element: HTMLElement | null;
+            }>;
+            onChangeRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:change', handler);
+        return () => el.removeEventListener('fluxfx:change', handler);
+    }, [ref]);
+
+    return React.createElement(as, { ref, ...domRest }, children);
 }
