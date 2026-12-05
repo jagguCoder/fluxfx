@@ -1,7 +1,7 @@
 {
     "name": "@votax572002/fluxfx",
-    "version": "0.1.5",
-    "description": "A collection of WebGL shaders and DOM effects for creative coding.",
+    "version": "0.1.7",
+    "description": "TypeScript animation library with 8 WebGL2 shader effects and 6 DOM motion effects for HTML, React, Next.js, and Astro.",
     "type": "module",
     "sideEffects": false,
     "files": [

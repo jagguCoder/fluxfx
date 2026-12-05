@@ -1,27 +1,11 @@
 # FluxFX
 
-FluxFX is a browser animation engine with **8 WebGL2 effects** and **5 DOM effects**. Use it from plain HTML, React, Next.js, or Astro to add interactive shader visuals and interface motion.
+FluxFX is a TypeScript animation library for interactive web interfaces. It provides **8 WebGL2 shader effects** and **6 DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
 
-- **WebGL2 effects:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
-- **DOM effects:** Tilt 3D, Magnetic, Depth Carousel, Motion Scrub, Scroll Path
-- **Integrations:** HTML attributes, JavaScript API, React components and `useFX`
-- **Lifecycle features:** cleanup helpers, viewport pausing, reduced-motion support, adaptive rendering controls
-
-FluxFX is an animation engine. It does not provide AI models or AI APIs.
-
-## Documentation
-
-**Full guides, effect references, and examples:** [fluxfx.dev](https://fluxfx.dev/)
-
-- [Getting started](https://fluxfx.dev/docs/getting-started/)
-- [All effects](https://fluxfx.dev/docs/effects/)
-- [HTML and CDN](https://fluxfx.dev/docs/guides/html/)
-- [React and Next.js](https://fluxfx.dev/docs/guides/react-nextjs/)
-- [Astro](https://fluxfx.dev/docs/guides/astro/)
-- [Engine API](https://fluxfx.dev/docs/api/)
-- [Architecture](https://fluxfx.dev/docs/architecture/)
-
-Machine-readable docs and the coding-agent skill are maintained in the [GitHub `docs/` folder](https://github.com/jagguCoder/fluxfx/tree/main/docs): [llms.txt](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt), [llms-full.txt](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms-full.txt), [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md).
+- **WebGL2:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
+- **DOM:** Tilt 3D, Magnetic, Depth Carousel, Motion Scrub, Scroll Path, Card Stack
+- **Integrations:** HTML data attributes, JavaScript API, typed React components, and `useFX`
+- **Controls:** cleanup helpers, reduced-motion support, viewport pausing, and adaptive rendering options
 
 ## Install
 
@@ -29,32 +13,29 @@ Machine-readable docs and the coding-agent skill are maintained in the [GitHub `
 npm install @votax572002/fluxfx
 ```
 
-React is an optional peer dependency. Install it separately if you use the React entry point.
+React is an optional peer dependency. Install it separately when using the React entry point:
+
+```bash
+npm install react
+```
 
 ## Quick start: HTML
 
-The CDN bundle automatically initializes elements marked with `data-fx`.
+Load the CDN bundle and mark an element with `data-fx`. FluxFX initializes it automatically.
 
 ```html
-<section
-  data-fx="aurora"
-  data-fx-speed="1"
-  data-fx-quality="medium"
-  style="min-height: 60vh;"
->
+<section data-fx="aurora" data-fx-speed="1" style="min-height: 60vh">
   <h1>Interactive hero</h1>
 </section>
 
-<script src="https://unpkg.com/@votax572002/fluxfx/dist/fluxfx.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@votax572002/fluxfx/dist/fluxfx.min.js"></script>
 ```
 
-For a self-hosted bundle, use `dist/fluxfx.min.js` after building or installing the package.
+For a self-hosted setup, use `dist/fluxfx.min.js` from the installed package.
 
 ## Quick start: React
 
 ```tsx
-'use client';
-
 import { Aurora, Magnetic } from '@votax572002/fluxfx/react';
 
 export function Hero() {
@@ -69,33 +50,47 @@ export function Hero() {
 }
 ```
 
-In Next.js, keep browser effects inside a Client Component. See the [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/).
+In Next.js, use FluxFX in a Client Component (`'use client'`). See the [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/).
 
 ## Quick start: JavaScript API
 
 ```ts
 import { FluxFX } from '@votax572002/fluxfx';
 
-const element = document.querySelector('#hero');
+const element = document.querySelector<HTMLElement>('#hero');
+
 if (element) {
-  const destroy = FluxFX.apply(element, 'aurora', {
+  const cleanup = FluxFX.apply(element, 'aurora', {
     speed: 1.1,
     quality: 'medium',
     colors: ['#4f46e5', '#06b6d4', '#a855f7'],
   });
 
-  // Call destroy() when the element is removed.
+  // Call cleanup() when the element is removed.
 }
 ```
 
-`FluxFX.apply()` returns a cleanup function. The engine also provides `init()`, `update()`, `destroyAll()`, and `getStats()`. See the [Engine API reference](https://fluxfx.dev/docs/api/).
+`FluxFX.apply()` returns a cleanup function. The engine also provides `init()`, `update()`, `destroyAll()`, and `getStats()`.
 
-## Browser and performance notes
+## Documentation
 
-WebGL effects require browser WebGL2 support. Worker rendering depends on browser support and falls back when unavailable. Actual performance varies by device, browser, effect, and page workload; FPS values are not guaranteed. Give WebGL containers a non-zero height, test on target devices, and keep essential content usable with reduced motion or without animation.
+- [Getting started](https://fluxfx.dev/docs/getting-started/)
+- [Effect gallery](https://fluxfx.dev/docs/effects/)
+- [HTML and CDN guide](https://fluxfx.dev/docs/guides/html/)
+- [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/)
+- [Astro guide](https://fluxfx.dev/docs/guides/astro/)
+- [Engine API](https://fluxfx.dev/docs/api/)
+- [Architecture](https://fluxfx.dev/docs/architecture/)
+- [Examples](https://fluxfx.dev/docs/examples/)
 
-## Package details
+Machine-readable documentation and the coding-agent skill are in [`docs/`](https://github.com/jagguCoder/fluxfx/tree/main/docs), including [`llms.txt`](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt) and the [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md).
 
-- npm: [`@votax572002/fluxfx`](https://www.npmjs.com/package/@votax572002/fluxfx)
-- GitHub: [jagguCoder/fluxfx](https://github.com/jagguCoder/fluxfx)
-- Documentation: [fluxfx.dev](https://fluxfx.dev/)
+## Browser support and performance
+
+WebGL effects require WebGL2. DOM effects do not create a WebGL context. Worker rendering uses browser capabilities when available and falls back when it cannot. Performance depends on the device, browser, effect, and page workload; test on your target devices and keep essential content usable when motion is reduced or unavailable.
+
+## Project links
+
+- [Documentation](https://fluxfx.dev/)
+- [GitHub repository](https://github.com/jagguCoder/fluxfx)
+- [npm package](https://www.npmjs.com/package/@votax572002/fluxfx)
