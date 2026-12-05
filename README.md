@@ -50,7 +50,7 @@ export function Hero() {
 }
 ```
 
-In Next.js, use FluxFX in a Client Component (`'use client'`). See the [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/).
+In Next.js, use FluxFX in a Client Component (`'use client'`). See the [React and Next.js guide](https://fluxfx.votax.website/docs/guides/react-nextjs/).
 
 ## Quick start: JavaScript API
 
@@ -74,14 +74,14 @@ if (element) {
 
 ## Documentation
 
-- [Getting started](https://fluxfx.dev/docs/getting-started/)
-- [Effect gallery](https://fluxfx.dev/docs/effects/)
-- [HTML and CDN guide](https://fluxfx.dev/docs/guides/html/)
-- [React and Next.js guide](https://fluxfx.dev/docs/guides/react-nextjs/)
-- [Astro guide](https://fluxfx.dev/docs/guides/astro/)
-- [Engine API](https://fluxfx.dev/docs/api/)
-- [Architecture](https://fluxfx.dev/docs/architecture/)
-- [Examples](https://fluxfx.dev/docs/examples/)
+- [Getting started](https://fluxfx.votax.website/docs/getting-started/)
+- [Effect gallery](https://fluxfx.votax.website/docs/effects/)
+- [HTML and CDN guide](https://fluxfx.votax.website/docs/guides/html/)
+- [React and Next.js guide](https://fluxfx.votax.website/docs/guides/react-nextjs/)
+- [Astro guide](https://fluxfx.votax.website/docs/guides/astro/)
+- [Engine API](https://fluxfx.votax.website/docs/api/)
+- [Architecture](https://fluxfx.votax.website/docs/architecture/)
+- [Examples](https://fluxfx.votax.website/docs/examples/)
 
 Machine-readable documentation and the coding-agent skill are in [`docs/`](https://github.com/jagguCoder/fluxfx/tree/main/docs), including [`llms.txt`](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt) and the [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md).
 
@@ -91,6 +91,6 @@ WebGL effects require WebGL2. DOM effects do not create a WebGL context. Worker 
 
 ## Project links
 
-- [Documentation](https://fluxfx.dev/)
+- [Documentation](https://fluxfx.votax.website/)
 - [GitHub repository](https://github.com/jagguCoder/fluxfx)
 - [npm package](https://www.npmjs.com/package/@votax572002/fluxfx)
