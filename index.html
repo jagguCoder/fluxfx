@@ -1,0 +1,2250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxFX — WebGL2 &amp; Interactive Motion Engine</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07090f;
+      --bg-elev: rgba(15, 20, 34, 0.72);
+      --bg-card: rgba(17, 24, 39, 0.78);
+      --bg-code: #0b1020;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.34);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-2: #06b6d4;
+      --accent-3: #f97316;
+      --success: #10b981;
+      --radius: 18px;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    html.light {
+      color-scheme: light;
+      --bg: #f6f4ef;
+      --bg-elev: rgba(255, 255, 255, 0.84);
+      --bg-card: rgba(255, 255, 255, 0.9);
+      --bg-code: #0f172a;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.24);
+      --text: #0f172a;
+      --muted: #475569;
+      --shadow: 0 20px 50px rgba(15, 23, 42, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      color: inherit;
+    }
+
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Sticky Top Navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg) 76%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.03em;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+    }
+
+    .version-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: var(--bg-elev);
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+    }
+
+    .nav-tab.active {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    .tab-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.22);
+      color: #a5b4fc;
+    }
+
+    .nav-tab.active .tab-badge {
+      background: rgba(99, 102, 241, 0.18);
+      color: var(--accent);
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stats-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stats-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    /* Views */
+    .view-panel {
+      display: none;
+    }
+
+    .view-panel.active {
+      display: block;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* HERO SECTION (Spotlight + MotionScrub + Magnetic) */
+    .hero-section {
+      position: relative;
+      min-height: calc(100dvh - 64px);
+      display: flex;
+      align-items: center;
+      padding: 48px 0 64px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      position: relative;
+      z-index: 4;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 42px;
+      align-items: center;
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-2);
+      margin-bottom: 18px;
+    }
+
+    .hero-title {
+      font-size: clamp(2.4rem, 5.2vw, 4.3rem);
+      font-weight: 850;
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      margin-bottom: 18px;
+    }
+
+    .hero-title .grad {
+      background: linear-gradient(120deg, #a5b4fc, #38bdf8 48%, #fb923c);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      font-size: 1.06rem;
+      color: var(--muted);
+      max-width: 560px;
+      margin-bottom: 26px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      color: #fff;
+      padding: 13px 22px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(99, 102, 241, 0.35);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      backdrop-filter: blur(12px);
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .install-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .install-pill code {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Interactive MotionScrub Hero Card */
+    .scrub-stage-card {
+      position: relative;
+      border-radius: 24px;
+      border: 1px solid var(--border-strong);
+      background: radial-gradient(circle at 50% 35%, rgba(251, 146, 60, 0.2), rgba(15, 23, 42, 0.88));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      min-height: 460px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+    }
+
+    html.light .scrub-stage-card {
+      background: radial-gradient(circle at 50% 35%, rgba(251, 146, 60, 0.16), rgba(255, 255, 255, 0.92));
+    }
+
+    .scrub-canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 330px;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .scrub-hud-top {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+    }
+
+    .scrub-hud-bottom {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .frame-meter {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .upload-btn {
+      position: relative;
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .upload-btn input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    /* Section Headings */
+    .section {
+      padding: 80px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 36px;
+    }
+
+    .section-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-2);
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .section-desc {
+      color: var(--muted);
+      max-width: 560px;
+      font-size: 0.96rem;
+    }
+
+    /* Bento Grid of Live Effects */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .bento-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .fx-bento-card {
+      position: relative;
+      min-height: 250px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      background: var(--bg-card);
+    }
+
+    .fx-bento-card.wide {
+      grid-column: span 2;
+    }
+
+    @media (max-width: 640px) {
+      .fx-bento-card.wide {
+        grid-column: span 1;
+      }
+    }
+
+    .bento-content {
+      position: relative;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .bento-content .chip {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      margin-bottom: 10px;
+      backdrop-filter: blur(8px);
+    }
+
+    .bento-content h3 {
+      font-size: 1.2rem;
+      font-weight: 750;
+      margin-bottom: 4px;
+      color: #fff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+    }
+
+    .bento-content p {
+      font-size: 0.88rem;
+      color: rgba(248, 250, 252, 0.84);
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 2D Scroll-Path Storytelling Section (Video 3 inspired) */
+    .story-section {
+      position: relative;
+      padding: 96px 0;
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .story-stage {
+      position: relative;
+      padding: 30px 0;
+    }
+
+    .story-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .waypoints-list {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    .waypoint-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: center;
+      opacity: 0.35;
+      transform: translateY(24px) scale(0.98);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.4s ease;
+    }
+
+    .waypoint-row[data-fx-reached="true"] {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .waypoint-card {
+      padding: 26px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      box-shadow: var(--shadow);
+    }
+
+    .waypoint-row[data-fx-reached="true"] .waypoint-card {
+      border-color: rgba(249, 115, 22, 0.45);
+    }
+
+    .waypoint-row.reverse .waypoint-card {
+      grid-column: 2;
+    }
+
+    .waypoint-row.reverse .waypoint-note {
+      grid-column: 1;
+      grid-row: 1;
+      text-align: right;
+    }
+
+    @media (max-width: 768px) {
+      .waypoint-row {
+        grid-template-columns: 1fr;
+      }
+      .waypoint-row.reverse .waypoint-card,
+      .waypoint-row.reverse .waypoint-note {
+        grid-column: 1;
+        grid-row: auto;
+        text-align: left;
+      }
+    }
+
+    .step-num {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.16);
+      color: #fb923c;
+      margin-bottom: 10px;
+    }
+
+    .waypoint-note {
+      color: var(--muted);
+      font-size: 0.94rem;
+      padding: 0 12px;
+    }
+
+    /* EXAMPLES HUB (Bootstrap / GSAP / Tailwind CSS style) */
+    .hub-header {
+      padding: 54px 0 28px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 24px;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .filter-pill {
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      transition: all 0.15s ease;
+    }
+
+    .filter-pill.active,
+    .filter-pill:hover {
+      border-color: var(--accent);
+      color: var(--text);
+      background: rgba(99, 102, 241, 0.16);
+    }
+
+    .search-input {
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 13px;
+      min-width: 240px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .examples-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 22px;
+      padding: 36px 0 80px;
+    }
+
+    .example-card {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.22s ease, border-color 0.22s ease;
+    }
+
+    .example-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+    }
+
+    .example-thumb {
+      position: relative;
+      height: 205px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+      background: #0b1020;
+    }
+
+    .example-thumb img.thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 20%;
+      display: block;
+    }
+
+    .example-badge-row {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 4;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .mini-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.78);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+    }
+
+    .example-body {
+      padding: 18px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
+    }
+
+    .example-body h3 {
+      font-size: 1.08rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .example-body p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .example-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-sm.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* UNIVERSAL PROMPT BUILDER + DOCS VIEW */
+    .prompts-layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 24px;
+      padding: 36px 0 72px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .prompts-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-box {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      padding: 22px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .form-group label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .form-control {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .form-control:focus {
+      border-color: var(--accent);
+    }
+
+    .prompt-step-card {
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .prompt-step-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    pre.code-block {
+      background: var(--bg-code);
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .catalog-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    .catalog-table th,
+    .catalog-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .catalog-table th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    /* LIVE EXAMPLE SANDBOX MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 8, 16, 0.82);
+      backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(1040px, 100%);
+      max-height: 90dvh;
+      border-radius: 22px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .modal-tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .sandbox-stage {
+      position: relative;
+      height: 430px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: #0b1020;
+    }
+
+    .sandbox-scroll-wrap {
+      height: 430px;
+      overflow-y: auto;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: #0d111c;
+      position: relative;
+    }
+
+    .footer {
+      padding: 36px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP NAVIGATION -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#landing" class="brand" data-nav="landing">
+        <span class="brand-mark">FX</span>
+        <span>FluxFX</span>
+        <span class="version-chip">v0.1.5 • 13 Effects</span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Primary Navigation">
+        <button type="button" class="nav-tab active" data-nav="landing">Home</button>
+        <button type="button" class="nav-tab" data-nav="examples">
+          Examples <span class="tab-badge">10</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="prompts">Universal Prompts</button>
+        <button type="button" class="nav-tab" data-nav="docs">Docs &amp; API</button>
+      </nav>
+
+      <div class="nav-right">
+        <div class="stats-pill" id="live-stats">
+          <span class="stats-dot"></span>
+          <span>Loading Engine...</span>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: LANDING PAGE (Built with FluxFX Effects) -->
+  <main id="view-landing" class="view-panel active">
+    <section
+      id="hero-stage"
+      class="hero-section"
+      data-fx="spotlight"
+      data-fx-colors="#0a0e1a,#312e81,#38bdf8"
+      data-fx-spot-radius="0.72"
+      data-fx-spot-intensity="1.05"
+      data-fx-spot-position="right"
+    >
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">8 WebGL2 Shaders + 5 Zero-CPU DOM Engines</span>
+          <h1 class="hero-title">
+            Make the web <span class="grad">feel alive</span> at 60 FPS.
+          </h1>
+          <p class="hero-sub">
+            Drop in AI-generated character videos with <code>motion-scrub</code>, draw scroll-reactive 2D stories with <code>scroll-path</code>, or layer WebGL2 shaders — all bound to one smart <code>FluxEngine</code>.
+          </p>
+
+          <div class="cta-row">
+            <button type="button" class="btn-primary" data-fx="magnetic" data-fx-strength="0.32" data-nav="examples">
+              Explore Examples Hub &rarr;
+            </button>
+            <button type="button" class="btn-secondary" data-fx="magnetic" data-fx-strength="0.26" data-nav="prompts">
+              Universal AI Prompts
+            </button>
+          </div>
+
+          <div class="install-pill">
+            <span>npm:</span>
+            <code>npm i @votax572002/fluxfx</code>
+            <button type="button" class="btn-sm" id="copy-npm-btn">Copy</button>
+          </div>
+        </div>
+
+        <!-- Live Cursor-Tracking Character Hero powered by FluxFX motion-scrub -->
+        <div class="scrub-stage-card" data-fx="tilt-3d" data-fx-max-tilt="5" data-fx-scale="1.01" data-fx-glare="false">
+          <div class="scrub-hud-top">
+            <span class="hud-tag">data-fx="motion-scrub" • Live Cursor Track</span>
+            <span class="hud-tag" id="hero-scrub-mode">Sprite Atlas • 0% Idle CPU</span>
+          </div>
+
+          <div class="scrub-canvas-wrap" id="hero-scrub-target"></div>
+
+          <div class="scrub-hud-bottom">
+            <span class="frame-meter" id="hero-frame-meter">Move cursor left &harr; right | Frame 25/49</span>
+            <label class="upload-btn" title="Test your own Google Flow / Higgsfield MP4 right inside FluxFX">
+              <span>Test Your MP4</span>
+              <input type="file" id="hero-video-upload" accept="video/mp4,video/webm,image/*" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Effects Bento Grid (Every card uses real FluxFX effects) -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Powered By FluxFX</p>
+            <h2 class="section-title">Every card below is a live FluxFX plugin.</h2>
+          </div>
+          <p class="section-desc">
+            Off-screen WebGL shaders auto-pause via <code>IntersectionObserver</code>, and DOM effects sleep at <code>0%</code> CPU when settled.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <div
+            class="fx-bento-card wide"
+            data-fx="aurora tilt-3d"
+            data-fx-colors="#4f46e5,#06b6d4,#ec4899"
+            data-fx-max-tilt="8"
+          >
+            <div class="bento-content">
+              <span class="chip">aurora + tilt-3d</span>
+              <h3>FBM Aurora Ribbons</h3>
+              <p>Cursor-reactive WebGL2 shader combined cleanly with DOM 3D perspective tilt.</p>
+            </div>
+          </div>
+
+          <div
+            class="fx-bento-card"
+            data-fx="prism-3d"
+            data-fx-shape="torus"
+            data-fx-colors="#6366f1,#38bdf8,#f472b6"
+          >
+            <div class="bento-content">
+              <span class="chip">prism-3d</span>
+              <h3>Raymarched SDF</h3>
+              <p>3D prism, torus, or orb with studio specular &amp; pointer orbit.</p>
+            </div>
+          </div>
+
+          <div
+            class="fx-bento-card"
+            data-fx="liquid-metal tilt-3d"
+            data-fx-colors="#0f172a,#94a3b8,#38bdf8"
+            data-fx-max-tilt="10"
+          >
+            <div class="bento-content">
+              <span class="chip">liquid-metal + tilt-3d</span>
+              <h3>Liquid Chrome</h3>
+              <p>Fresnel specular ripples for dark fintech &amp; hardware showcases.</p>
+            </div>
+          </div>
+
+          <div
+            class="fx-bento-card"
+            data-fx="fluid"
+            data-fx-colors="#6366f1,#06b6d4,#f43f5e"
+            data-fx-swirl="1.6"
+          >
+            <div class="bento-content">
+              <span class="chip">fluid</span>
+              <h3>Ping-Pong Fluid Sim</h3>
+              <p>Swipe across to paint real-time Navier-Stokes velocity trails.</p>
+            </div>
+          </div>
+
+          <div
+            class="fx-bento-card"
+            data-fx="aetheria"
+            data-fx-colors="#1e3a5f,#0284c7,#38bdf8"
+          >
+            <div class="bento-content">
+              <span class="chip">aetheria</span>
+              <h3>Beer-Lambert Ink</h3>
+              <p>Auto-adapts between dark luminous glow and light watercolor absorption.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2D Scroll Storytelling Workflow (Powered by new scroll-path effect) -->
+    <section class="story-section" id="landing-story" data-fx="scroll-path" data-fx-damping="10" data-fx-once="true">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">data-fx="scroll-path" • Inspired by 2D Storytelling</p>
+            <h2 class="section-title">From Developer Model &rarr; Universal Prompts &rarr; Optimized Engine.</h2>
+          </div>
+          <p class="section-desc">
+            Scroll down to watch FluxFX progressively draw the dashed SVG guide path and unlock each production step.
+          </p>
+        </div>
+
+        <div class="story-stage">
+          <svg class="story-svg" viewBox="0 0 1000 760" preserveAspectRatio="none" aria-hidden="true">
+            <path
+              data-fx-path
+              d="M 500 10 C 860 110, 140 240, 500 370 C 860 500, 140 620, 500 745"
+              fill="none"
+              stroke="#fb923c"
+              stroke-width="3.5"
+              stroke-dasharray="10 10"
+              stroke-linecap="round"
+            />
+          </svg>
+
+          <div class="waypoints-list">
+            <div class="waypoint-row" data-fx-waypoint data-fx-at="0.12">
+              <div class="waypoint-card" data-fx="tilt-3d" data-fx-max-tilt="6">
+                <span class="step-num">STEP 01 • YOUR MODEL</span>
+                <h3>Developer Brings Any Character or Product</h3>
+                <p style="color: var(--muted); font-size: 0.92rem; margin-top: 6px;">
+                  Start with your own portrait, 3D avatar, brand mascot, sneaker, or 2D illustration. FluxFX never locks you into AI APIs.
+                </p>
+              </div>
+              <div class="waypoint-note">
+                Supports transparent cutouts, chroma-keyed studio backgrounds (`#00ff00`), or solid white (`#ffffff`).
+              </div>
+            </div>
+
+            <div class="waypoint-row reverse" data-fx-waypoint data-fx-at="0.42">
+              <div class="waypoint-card" data-fx="tilt-3d" data-fx-max-tilt="6">
+                <span class="step-num">STEP 02 • UNIVERSAL IMAGE PROMPTS</span>
+                <h3>Generate Pixel-Locked Movement Keyframes</h3>
+                <p style="color: var(--muted); font-size: 0.92rem; margin-top: 6px;">
+                  Use our Step-1 Universal Image Prompts in ChatGPT / Gemini / Flux to generate Left, Center, and Right frames with locked lighting and framing.
+                </p>
+              </div>
+              <div class="waypoint-note">
+                Zero brightness jump across center, zero shoulder drift — ready for frame-to-video interpolation.
+              </div>
+            </div>
+
+            <div class="waypoint-row" data-fx-waypoint data-fx-at="0.72">
+              <div class="waypoint-card" data-fx="tilt-3d" data-fx-max-tilt="6">
+                <span class="step-num">STEP 03 • GOOGLE FLOW + FLUXFX ENGINE</span>
+                <h3>Pre-Decoded ImageBitmap Atlas at 60+ FPS</h3>
+                <p style="color: var(--muted); font-size: 0.92rem; margin-top: 6px;">
+                  Generate the 5s sweep video in Google Flow or Higgsfield, then bind with <code>data-fx="motion-scrub"</code>. Our engine pre-decodes frames into an atlas for zero seek lag.
+                </p>
+              </div>
+              <div class="waypoint-note">
+                Automatically falls back to seek-queued <code>&lt;video&gt;</code> when cross-origin lacks CORS, and sleeps at <code>0%</code> CPU when idle.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 2: EXAMPLES HUB (Bootstrap / GSAP / Tailwind CSS style) -->
+  <section id="view-examples" class="view-panel">
+    <div class="hub-header">
+      <div class="container">
+        <p class="section-kicker">Interactive Showcases &amp; Templates</p>
+        <h1 class="section-title">FluxFX Examples Hub</h1>
+        <p class="section-desc" style="margin-top: 8px;">
+          Explore production-ready hero sections, cursor-tracking characters, 2D scroll stories, and WebGL2 shaders. Inspect HTML or React code and tweak parameters live.
+        </p>
+
+        <div class="filter-bar">
+          <div class="filter-pills" id="example-filters">
+            <button type="button" class="filter-pill active" data-cat="all">All (10)</button>
+            <button type="button" class="filter-pill" data-cat="character">Character &amp; AI</button>
+            <button type="button" class="filter-pill" data-cat="webgl">WebGL2 Shaders</button>
+            <button type="button" class="filter-pill" data-cat="dom">2D Scroll &amp; DOM</button>
+            <button type="button" class="filter-pill" data-cat="template">Full Demo Pages</button>
+          </div>
+          <input type="search" id="example-search" class="search-input" placeholder="Search effects (e.g. motion-scrub, aurora)..." />
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="examples-grid" id="examples-grid"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: UNIVERSAL PROMPTS GENERATOR -->
+  <section id="view-prompts" class="view-panel">
+    <div class="hub-header">
+      <div class="container">
+        <p class="section-kicker">For Developers • Bring Your Own Model</p>
+        <h1 class="section-title">Universal AI Prompt Studio</h1>
+        <p class="section-desc" style="margin-top: 8px;">
+          Generate movement keyframes first, turn them into a smooth linear video with Google Flow / Higgsfield, and bind cleanly to <code>FluxFX</code>.
+        </p>
+      </div>
+    </div>
+
+    <div class="container prompts-layout">
+      <aside class="panel-box">
+        <h3 style="margin-bottom: 16px;">Configure Your Character / Model</h3>
+
+        <div class="form-group">
+          <label for="p-preset">Preset Style</label>
+          <select id="p-preset" class="form-control">
+            <option value="avatar">3D Avatar / Creator Portrait (Video 1)</option>
+            <option value="mascot">3D Mascot / Chameleon / Creature (Video 2)</option>
+            <option value="retro">Retro-Futurist TV-Head Character</option>
+            <option value="product">Product 360° Turntable (Sneaker / Watch)</option>
+            <option value="story2d">2D Illustrated Scroll Character (Video 3)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="p-subject">Your Model / Subject Description</label>
+          <textarea id="p-subject" rows="3" class="form-control">Young creative developer with sleek headphones sitting behind a minimal silver laptop</textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="p-bg">Studio Background</label>
+          <select id="p-bg" class="form-control">
+            <option value="white">Pure Flat White (#FFFFFF)</option>
+            <option value="green">Chroma Green (#00FF00 — for FluxFX chromaKey)</option>
+            <option value="orange">Vibrant Studio Orange (#FF7A00)</option>
+            <option value="dark">Deep Studio Charcoal (#0B1020)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="p-motion">Movement Type</label>
+          <select id="p-motion" class="form-control">
+            <option value="head">Head &amp; Eye Sweep (Far Left &rarr; Center &rarr; Far Right)</option>
+            <option value="turntable">180° Smooth Turntable Rotation</option>
+            <option value="scroll">Scroll Action Pose Transition (Idle &rarr; Active)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="p-duration">Video Duration (Google Flow)</label>
+          <select id="p-duration" class="form-control">
+            <option value="5">5 seconds (Recommended • Crisp 48–60 frame atlas)</option>
+            <option value="8">8 seconds (Slow cinematic sweep)</option>
+          </select>
+        </div>
+      </aside>
+
+      <div>
+        <div class="prompt-step-card">
+          <div class="prompt-step-head">
+            <div>
+              <span class="step-num">PHASE 1A • ANCHOR IMAGE</span>
+              <h3>Center Base Image Prompt (Upload Your Model + Run First)</h3>
+            </div>
+            <button type="button" class="btn-sm primary" data-copy-target="out-prompt-base">Copy Prompt</button>
+          </div>
+          <pre class="code-block" id="out-prompt-base"></pre>
+        </div>
+
+        <div class="prompt-step-card">
+          <div class="prompt-step-head">
+            <div>
+              <span class="step-num">PHASE 1B • MOVEMENT KEYFRAMES</span>
+              <h3>Multi-Frame Movement Prompts (Image-to-Image from Phase 1A)</h3>
+            </div>
+            <button type="button" class="btn-sm primary" data-copy-target="out-prompt-frames">Copy All Frames</button>
+          </div>
+          <pre class="code-block" id="out-prompt-frames"></pre>
+        </div>
+
+        <div class="prompt-step-card">
+          <div class="prompt-step-head">
+            <div>
+              <span class="step-num">PHASE 2 • GOOGLE FLOW / HIGGSFIELD</span>
+              <h3>Universal Video Generation Prompt (Frames-to-Video)</h3>
+            </div>
+            <button type="button" class="btn-sm primary" data-copy-target="out-prompt-video">Copy Flow Prompt</button>
+          </div>
+          <pre class="code-block" id="out-prompt-video"></pre>
+        </div>
+
+        <div class="prompt-step-card">
+          <div class="prompt-step-head">
+            <div>
+              <span class="step-num">PHASE 3 • FLUXFX ENGINE BINDING</span>
+              <h3>Optimized HTML &amp; React Snippet</h3>
+            </div>
+            <button type="button" class="btn-sm primary" data-copy-target="out-prompt-code">Copy Code</button>
+          </div>
+          <pre class="code-block" id="out-prompt-code"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: DOCS & ENGINE API -->
+  <section id="view-docs" class="view-panel">
+    <div class="hub-header">
+      <div class="container">
+        <p class="section-kicker">Reference • 8 WebGL2 + 5 DOM Effects</p>
+        <h1 class="section-title">FluxFX Engine &amp; Effects Reference</h1>
+        <p class="section-desc" style="margin-top: 8px;">
+          Complete effect catalog, lifecycle rules, and programmatic APIs. Markdown &amp; Hinglish guides live in <code>docs/</code>.
+        </p>
+      </div>
+    </div>
+
+    <div class="container" style="padding: 36px 24px 80px;">
+      <div class="panel-box" style="margin-bottom: 24px; overflow-x: auto;">
+        <h3 style="margin-bottom: 14px;">All 13 Registered Effects</h3>
+        <table class="catalog-table">
+          <thead>
+            <tr>
+              <th>data-fx Name</th>
+              <th>React Component</th>
+              <th>Category</th>
+              <th>Key Options</th>
+              <th>Best Use Case</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>motion-scrub</code></td><td><code>&lt;MotionScrub/&gt;</code></td><td>DOM / Atlas</td><td><code>videoSrc</code>, <code>spriteSrc</code>, <code>trigger</code>, <code>damping</code>, <code>chromaKey</code></td><td>Cursor-tracking avatars, AI character sweeps, scroll scrubbing</td></tr>
+            <tr><td><code>scroll-path</code></td><td><code>&lt;ScrollPath/&gt;</code></td><td>DOM / SVG</td><td><code>pathSelector</code>, <code>damping</code>, <code>offsetTop</code>, <code>once</code></td><td>2D scroll storytelling with dashed SVG guide paths</td></tr>
+            <tr><td><code>brush-reveal</code></td><td><code>&lt;BrushReveal/&gt;</code></td><td>WebGL2 FBO</td><td><code>baseImage</code>, <code>revealImage</code>, <code>radius</code>, <code>dissipation</code></td><td>Dual-image human/robot X-ray cursor dissolve</td></tr>
+            <tr><td><code>depth-carousel</code></td><td><code>&lt;DepthCarousel/&gt;</code></td><td>DOM 3D</td><td><code>activeIndex</code>, <code>focused</code>, <code>spread</code>, <code>parallax</code></td><td>3D perspective character/product lookbooks</td></tr>
+            <tr><td><code>spotlight</code></td><td><code>&lt;Spotlight/&gt;</code></td><td>WebGL2</td><td><code>colors</code>, <code>spotRadius</code>, <code>spotPosition</code></td><td>Studio cyclorama halos with smooth palette tween</td></tr>
+            <tr><td><code>prism-3d</code></td><td><code>&lt;Prism3D/&gt;</code></td><td>WebGL2 SDF</td><td><code>shape</code>, <code>depth</code>, <code>gloss</code>, <code>distortion</code></td><td>3D raymarched prism, torus, or orb hero</td></tr>
+            <tr><td><code>aurora</code></td><td><code>&lt;Aurora/&gt;</code></td><td>WebGL2</td><td><code>colors</code>, <code>speed</code>, <code>quality</code></td><td>FBM noise aurora ribbon hero backdrops</td></tr>
+            <tr><td><code>liquid-metal</code></td><td><code>&lt;LiquidMetal/&gt;</code></td><td>WebGL2</td><td><code>colors</code>, <code>speed</code>, <code>interactive</code></td><td>Specular Fresnel liquid chrome cards &amp; banners</td></tr>
+            <tr><td><code>fluid</code></td><td><code>&lt;Fluid/&gt;</code></td><td>WebGL2 FBO</td><td><code>dissipation</code>, <code>radius</code>, <code>swirl</code></td><td>Interactive Navier-Stokes cursor dye trails</td></tr>
+            <tr><td><code>ink</code></td><td><code>&lt;Ink/&gt;</code></td><td>WebGL2 FBO</td><td><code>dissipation</code>, <code>curl</code>, <code>colors</code></td><td>Editorial ink-in-water tendrils</td></tr>
+            <tr><td><code>aetheria</code></td><td><code>&lt;Aetheria/&gt;</code></td><td>WebGL2 FBO</td><td><code>lightMode</code>, <code>absorptionGain</code>, <code>bgColor</code></td><td>Beer-Lambert ink absorption on light or dark backdrops</td></tr>
+            <tr><td><code>tilt-3d</code></td><td><code>&lt;TiltCard/&gt;</code></td><td>DOM 3D</td><td><code>maxTilt</code>, <code>scale</code>, <code>glare</code></td><td>Interactive 3D perspective pricing/feature cards</td></tr>
+            <tr><td><code>magnetic</code></td><td><code>&lt;Magnetic/&gt;</code></td><td>DOM</td><td><code>strength</code></td><td>Tactile cursor pull on primary CTA buttons</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bento-grid">
+        <div class="panel-box">
+          <h3 style="margin-bottom: 10px;">HTML Zero-JS</h3>
+          <pre class="code-block">&lt;div
+  data-fx="motion-scrub"
+  data-fx-video-src="/character.mp4"
+  data-fx-idle-position="0.5"
+  data-fx-damping="10"
+  style="height: 80vh;"
+&gt;&lt;/div&gt;
+&lt;script src="https://unpkg.com/@votax572002/fluxfx/dist/fluxfx.min.js"&gt;&lt;/script&gt;</pre>
+        </div>
+
+        <div class="panel-box">
+          <h3 style="margin-bottom: 10px;">React / Next.js</h3>
+          <pre class="code-block">'use client';
+import { MotionScrub, ScrollPath } from '@votax572002/fluxfx/react';
+
+export function Hero() {
+  return (
+    &lt;MotionScrub
+      videoSrc="/character.mp4"
+      chromaKey="#00ff00"
+      style={{ height: '80vh' }}
+    /&gt;
+  );
+}</pre>
+        </div>
+
+        <div class="panel-box">
+          <h3 style="margin-bottom: 10px;">Engine Programmatic API</h3>
+          <pre class="code-block">import { FluxFX } from '@votax572002/fluxfx';
+
+const destroy = FluxFX.apply('#hero', 'motion-scrub', {
+  videoSrc: '/character.mp4',
+  frameCount: 48,
+});
+FluxFX.update('#hero', 'motion-scrub', { damping: 14 });
+console.log(FluxFX.getStats());
+destroy();</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE SANDBOX MODAL FOR EXAMPLES HUB -->
+  <div class="modal-backdrop" id="sandbox-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-title">Example Preview</h3>
+          <p id="modal-subtitle" style="font-size: 12.5px; color: var(--muted);"></p>
+        </div>
+        <div class="modal-tabs">
+          <button type="button" class="filter-pill active" data-mtab="preview">Live Preview</button>
+          <button type="button" class="filter-pill" data-mtab="html">HTML</button>
+          <button type="button" class="filter-pill" data-mtab="react">React</button>
+          <button type="button" class="btn-sm" id="modal-close">Close</button>
+        </div>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    FluxFX Engine &bull; Built using <code>spotlight</code>, <code>motion-scrub</code>, <code>scroll-path</code>, <code>aurora</code>, <code>liquid-metal</code>, <code>prism-3d</code>, <code>fluid</code>, <code>aetheria</code>, <code>tilt-3d</code>, and <code>magnetic</code>.
+  </footer>
+
+  <script src="./dist/fluxfx.min.js"></script>
+  <script>
+    (function () {
+      const FluxFX = window.FluxFX;
+
+      // ------------------------------------------------------------------
+      // 1. Procedural 49-Frame Retro-Futurist TV-Head Mascot Sprite Generator
+      //    Gives developers an instant live 60fps motion-scrub demo out-of-the-box!
+      // ------------------------------------------------------------------
+      function createMascotSpriteSheet(frames = 49, cellW = 320, cellH = 340) {
+        const sheet = document.createElement('canvas');
+        sheet.width = cellW * frames;
+        sheet.height = cellH;
+        const ctx = sheet.getContext('2d');
+
+        for (let i = 0; i < frames; i++) {
+          const p = i / (frames - 1); // 0 = far left, 0.5 = center, 1 = far right
+          const turn = (p - 0.5) * 2; // -1 .. +1
+          const x0 = i * cellW;
+          const cx = x0 + cellW * 0.5;
+          const cy = cellH * 0.45;
+
+          ctx.save();
+          // Torso & shoulders (locked gently)
+          const bodyGrad = ctx.createLinearGradient(cx, cy + 58, cx, cellH);
+          bodyGrad.addColorStop(0, '#334155');
+          bodyGrad.addColorStop(1, '#0f172a');
+          ctx.fillStyle = bodyGrad;
+          ctx.beginPath();
+          ctx.roundRect(cx - 84, cy + 68, 168, 130, [52, 52, 16, 16]);
+          ctx.fill();
+
+          // Scarf / collar accent
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.roundRect(cx - 46 + turn * 4, cy + 56, 92, 24, 12);
+          ctx.fill();
+
+          // Neck
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(cx - 16, cy + 36, 32, 26);
+
+          // Antenna
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + turn * 10, cy - 66);
+          ctx.lineTo(cx + turn * 26, cy - 102);
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(cx + turn * 26, cy - 104, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 3D Retro Monitor Head (perspective shift via turn)
+          const headW = 166 - Math.abs(turn) * 14;
+          const headH = 126;
+          const hx = cx - headW * 0.5 + turn * 12;
+          const hy = cy - headH * 0.5 - 6;
+
+          // Side depth bevel
+          if (Math.abs(turn) > 0.05) {
+            ctx.fillStyle = '#cbd5e1';
+            const sideW = Math.abs(turn) * 24;
+            const sideX = turn > 0 ? hx - sideW + 8 : hx + headW - 8;
+            ctx.beginPath();
+            ctx.roundRect(sideX, hy + 4, sideW, headH - 8, 14);
+            ctx.fill();
+          }
+
+          // Main TV Casing
+          const headGrad = ctx.createLinearGradient(hx, hy, hx, hy + headH);
+          headGrad.addColorStop(0, '#f8fafc');
+          headGrad.addColorStop(1, '#cbd5e1');
+          ctx.fillStyle = headGrad;
+          ctx.beginPath();
+          ctx.roundRect(hx, hy, headW, headH, 24);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Inner CRT Screen
+          const sx = hx + 16 + turn * 10;
+          const sy = hy + 16;
+          const sw = headW - 32;
+          const sh = headH - 32;
+          const scrGrad = ctx.createRadialGradient(
+            sx + sw * (0.5 + turn * 0.2),
+            sy + sh * 0.45,
+            8,
+            sx + sw * 0.5,
+            sy + sh * 0.5,
+            sw * 0.75
+          );
+          scrGrad.addColorStop(0, '#1e293b');
+          scrGrad.addColorStop(1, '#070b14');
+          ctx.fillStyle = scrGrad;
+          ctx.beginPath();
+          ctx.roundRect(sx, sy, sw, sh, 14);
+          ctx.fill();
+
+          // Blink briefly near exact center frames 23..25
+          const blink = i === 24 ? 0.2 : 1.0;
+
+          // Glowing Eyes tracking direction
+          const eyeOffsetX = turn * 26;
+          const eyeSpread = 26 - Math.abs(turn) * 4;
+          const leftEyeX = sx + sw * 0.5 - eyeSpread + eyeOffsetX * 0.65;
+          const rightEyeX = sx + sw * 0.5 + eyeSpread + eyeOffsetX * 0.65;
+          const eyeY = sy + sh * 0.46;
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.ellipse(leftEyeX, eyeY, 10 - Math.abs(turn) * 1.5, 13 * blink, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(rightEyeX, eyeY, 10 - Math.abs(turn) * 1.5, 13 * blink, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Specular pupils
+          if (blink > 0.5) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(leftEyeX + turn * 3, eyeY - 3, 3.2, 0, Math.PI * 2);
+            ctx.arc(rightEyeX + turn * 3, eyeY - 3, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Subtle smile
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(sx + sw * 0.5 + eyeOffsetX * 0.55, sy + sh * 0.72, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+        return sheet.toDataURL('image/png');
+      }
+
+      const defaultSpriteUrl = createMascotSpriteSheet(49);
+
+      // Bind Hero MotionScrub
+      const heroScrubEl = document.getElementById('hero-scrub-target');
+      const heroMeter = document.getElementById('hero-frame-meter');
+      const heroModeTag = document.getElementById('hero-scrub-mode');
+      let heroUploadedUrl = null;
+
+      if (FluxFX && heroScrubEl) {
+        FluxFX.apply(heroScrubEl, 'motion-scrub', {
+          spriteSrc: defaultSpriteUrl,
+          cols: 49,
+          rows: 1,
+          frameCount: 49,
+          trigger: 'cursor',
+          axis: 'x',
+          trackTarget: 'window',
+          idlePosition: 0.5,
+          damping: 11,
+          fit: 'contain',
+          position: 'bottom',
+          onProgress: (d) => {
+            heroMeter.textContent = `Move cursor left ↔ right | Frame ${d.frame + 1}/${d.totalFrames}`;
+            heroModeTag.textContent = `${d.mode === 'atlas' ? 'ImageBitmap Atlas' : d.mode === 'sprite' ? 'Sprite Sheet' : 'Video Scrub'} • 0% Idle CPU`;
+          },
+        });
+      }
+
+      // Allow developer/user to drop their own Google Flow / Higgsfield MP4 right into the Hero!
+      document.getElementById('hero-video-upload').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !FluxFX) return;
+        if (heroUploadedUrl) URL.revokeObjectURL(heroUploadedUrl);
+        heroUploadedUrl = URL.createObjectURL(file);
+
+        if (file.type.startsWith('image/')) {
+          FluxFX.update(heroScrubEl, 'motion-scrub', {
+            spriteSrc: heroUploadedUrl,
+            videoSrc: '',
+            cols: 8,
+            rows: 1,
+            frameCount: 8,
+          });
+        } else {
+          FluxFX.update(heroScrubEl, 'motion-scrub', {
+            spriteSrc: '',
+            videoSrc: heroUploadedUrl,
+            frameCount: 48,
+            mode: 'auto',
+          });
+        }
+      });
+
+      // ------------------------------------------------------------------
+      // 2. Navigation Tabs & Hash Routing
+      // ------------------------------------------------------------------
+      const views = {
+        landing: document.getElementById('view-landing'),
+        examples: document.getElementById('view-examples'),
+        prompts: document.getElementById('view-prompts'),
+        docs: document.getElementById('view-docs'),
+      };
+
+      function switchView(name) {
+        const target = views[name] ? name : 'landing';
+        Object.entries(views).forEach(([key, panel]) => {
+          panel.classList.toggle('active', key === target);
+        });
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.nav === target);
+        });
+        if (window.location.hash !== `#${target}`) {
+          history.replaceState(null, '', `#${target}`);
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        if (FluxFX) FluxFX.scan(views[target]);
+      }
+
+      document.querySelectorAll('[data-nav]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          switchView(el.dataset.nav);
+        });
+      });
+
+      const initialHash = window.location.hash.replace('#', '');
+      if (views[initialHash]) switchView(initialHash);
+
+      // Theme toggle
+      const themeBtn = document.getElementById('theme-toggle');
+      themeBtn.addEventListener('click', () => {
+        const isLight = document.documentElement.classList.toggle('light');
+        themeBtn.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+      });
+
+      // Copy npm command
+      document.getElementById('copy-npm-btn').addEventListener('click', (e) => {
+        navigator.clipboard?.writeText('npm i @votax572002/fluxfx');
+        e.target.textContent = 'Copied!';
+        setTimeout(() => (e.target.textContent = 'Copy'), 1400);
+      });
+
+      // Live Engine Telemetry Pill
+      const statsEl = document.getElementById('live-stats');
+      setInterval(() => {
+        if (!FluxFX) return;
+        const s = FluxFX.getStats();
+        statsEl.innerHTML =
+          `<span class="stats-dot"></span>` +
+          `<span>${s.mounted} mounted &bull; ${s.fps} FPS &bull; WebGL ${s.webglContexts}/${s.maxWebGLContexts}</span>`;
+      }, 600);
+
+      // ------------------------------------------------------------------
+      // 3. Examples Hub Data + Interactive Cards + Sandbox Modal
+      // ------------------------------------------------------------------
+      const EXAMPLES = [
+        {
+          id: 'motion-scrub-hero',
+          title: 'Cursor-Tracking Avatar Hero',
+          category: 'character',
+          badge: 'motion-scrub',
+          desc: 'Pre-decodes AI character sweep videos into an ImageBitmap frame atlas and tracks cursor smoothly with idle-center return.',
+          previewType: 'fx',
+          fx: 'spotlight',
+          fxAttrs: 'data-fx-colors="#1e1b4b,#6366f1,#fb923c" data-fx-spot-radius="0.65"',
+          htmlCode: `<section style="position:relative;min-height:100vh;background:#ff7a00;">\n  <div\n    data-fx="motion-scrub"\n    data-fx-video-src="/videos/character-sweep.mp4"\n    data-fx-frame-count="48"\n    data-fx-idle-position="0.5"\n    data-fx-damping="11"\n    data-fx-chroma-key="#00ff00"\n    style="position:absolute;inset:0;"\n  ></div>\n</section>`,
+          reactCode: `import { MotionScrub } from '@votax572002/fluxfx/react';\n\nexport function CharacterHero() {\n  return (\n    <MotionScrub\n      videoSrc="/videos/character-sweep.mp4"\n      frameCount={48}\n      idlePosition={0.5}\n      damping={11}\n      chromaKey="#00ff00"\n      style={{ height: '100vh' }}\n    />\n  );\n}`,
+        },
+        {
+          id: 'scroll-path-story',
+          title: '2D Scroll Storytelling Portfolio',
+          category: 'dom',
+          badge: 'scroll-path',
+          desc: 'Draws a dashed editorial SVG path in sync with page scroll and reveals milestone cards via data-fx-waypoint (0% idle CPU).',
+          previewType: 'svg-mini',
+          htmlCode: `<section data-fx="scroll-path" data-fx-damping="10" style="position:relative;">\n  <svg viewBox="0 0 800 900" style="position:absolute;inset:0;width:100%;height:100%;">\n    <path data-fx-path d="M400 20 C650 220,150 480,400 880" fill="none" stroke="#fb923c" stroke-width="3" stroke-dasharray="10 10" />\n  </svg>\n  <div data-fx-waypoint data-fx-at="0.25">Chapter 1</div>\n  <div data-fx-waypoint data-fx-at="0.7">Chapter 2</div>\n</section>`,
+          reactCode: `import { ScrollPath } from '@votax572002/fluxfx/react';\n\nexport function Story() {\n  return (\n    <ScrollPath once damping={10}>\n      <svg viewBox="0 0 800 900">\n        <path data-fx-path d="M400 20 C650 220,150 480,400 880" strokeDasharray="10 10" />\n      </svg>\n      <div data-fx-waypoint data-fx-at="0.3">Milestone</div>\n    </ScrollPath>\n  );\n}`,
+        },
+        {
+          id: 'alloy-brush-reveal',
+          title: 'Alloy Human ↔ Robot Brush Reveal',
+          category: 'character',
+          badge: 'brush-reveal',
+          desc: 'WebGL2 Ping-Pong FBO dual-image dissolve brush with organic FBM edge noise and self-healing trail.',
+          previewType: 'image',
+          image: './demo-assets/alloy-human.png',
+          externalUrl: './demo-brush-reveal.html',
+          htmlCode: `<div\n  data-fx="brush-reveal"\n  data-fx-base-image="./demo-assets/alloy-human.png"\n  data-fx-reveal-image="./demo-assets/alloy-robot.png"\n  data-fx-fit="contain"\n  data-fx-position="bottom"\n  data-fx-radius="0.14"\n  style="height:90vh;"\n></div>`,
+          reactCode: `import { BrushReveal } from '@votax572002/fluxfx/react';\n\nexport function Alloy() {\n  return (\n    <BrushReveal\n      baseImage="/alloy-human.png"\n      revealImage="/alloy-robot.png"\n      fit="contain"\n      position="bottom"\n      style={{ height: '90vh' }}\n    />\n  );\n}`,
+        },
+        {
+          id: 'animode-lookbook',
+          title: 'ANIMODE 3D Depth Lookbook',
+          category: 'template',
+          badge: 'spotlight + depth-carousel',
+          desc: 'Multi-character curved 3D perspective carousel paired with a zero-recreate WebGL2 studio cyclorama spotlight.',
+          previewType: 'image',
+          image: './demo-assets/animode-sakura.webp',
+          externalUrl: './demo-animode.html',
+          htmlCode: `<section data-fx="spotlight" data-fx-colors="#121316,#3f4652,#f8fafc">\n  <div data-fx="depth-carousel" data-fx-spread="25" data-fx-parallax="18">\n    <div data-fx-slide><img src="./demo-assets/animode-sakura.webp" /></div>\n    <div data-fx-slide><img src="./demo-assets/animode-ace.webp" /></div>\n    <div data-fx-slide><img src="./demo-assets/animode-shadow.webp" /></div>\n  </div>\n</section>`,
+          reactCode: `import { Spotlight, DepthCarousel } from '@votax572002/fluxfx/react';\n\nexport function Lookbook() {\n  return (\n    <Spotlight colors={['#121316', '#3f4652', '#f8fafc']}>\n      <DepthCarousel spread={25} parallax={18}>...</DepthCarousel>\n    </Spotlight>\n  );\n}`,
+        },
+        {
+          id: 'prism-3d-stage',
+          title: 'Prism3D Raymarched Sculpture',
+          category: 'webgl',
+          badge: 'prism-3d',
+          desc: 'Real-time 3D SDF sculpture (prism, torus, orb) with Fresnel iridescence, studio lighting, and pointer orbit.',
+          previewType: 'fx',
+          fx: 'prism-3d',
+          fxAttrs: 'data-fx-shape="prism" data-fx-gloss="1.2"',
+          externalUrl: './demo.html',
+          htmlCode: `<section data-fx="prism-3d" data-fx-shape="prism" data-fx-depth="1.05" data-fx-gloss="1.15" style="min-height:80vh;"></section>`,
+          reactCode: `import { Prism3D } from '@votax572002/fluxfx/react';\n\nexport function Sculpture() {\n  return <Prism3D shape="prism" depth={1.05} gloss={1.15} style={{ minHeight: '80vh' }} />;\n}`,
+        },
+        {
+          id: 'aurora-hero',
+          title: 'Aurora Ribbon SaaS Hero',
+          category: 'webgl',
+          badge: 'aurora',
+          desc: 'Flowing FBM gradient ribbons that react subtly to pointer movement with auto-pause when scrolled off-screen.',
+          previewType: 'fx',
+          fx: 'aurora',
+          fxAttrs: 'data-fx-colors="#4f46e5,#06b6d4,#ec4899"',
+          htmlCode: `<section data-fx="aurora" data-fx-colors="#4f46e5,#06b6d4,#ec4899" style="min-height:70vh;"></section>`,
+          reactCode: `import { Aurora } from '@votax572002/fluxfx/react';\n\nexport function SaaSHero() {\n  return <Aurora colors={['#4f46e5', '#06b6d4', '#ec4899']} style={{ minHeight: '70vh' }} />;\n}`,
+        },
+        {
+          id: 'fluid-playground',
+          title: 'Interactive Navier-Stokes Fluid',
+          category: 'webgl',
+          badge: 'fluid',
+          desc: 'Ping-Pong FBO curl vorticity fluid trails driven by cursor velocity and click-hold splashes.',
+          previewType: 'fx',
+          fx: 'fluid',
+          fxAttrs: 'data-fx-colors="#6366f1,#06b6d4,#f43f5e" data-fx-swirl="1.5"',
+          htmlCode: `<section data-fx="fluid" data-fx-swirl="1.5" data-fx-dissipation="0.975" style="min-height:70vh;"></section>`,
+          reactCode: `import { Fluid } from '@votax572002/fluxfx/react';\n\nexport function FluidHero() {\n  return <Fluid swirl={1.5} dissipation={0.975} style={{ minHeight: '70vh' }} />;\n}`,
+        },
+        {
+          id: 'liquid-metal-card',
+          title: 'Liquid Chrome + 3D Tilt Card',
+          category: 'webgl',
+          badge: 'liquid-metal + tilt-3d',
+          desc: 'Combines WebGL2 liquid chrome reflections with DOM 3D perspective tilt on the exact same container.',
+          previewType: 'fx',
+          fx: 'liquid-metal',
+          fxAttrs: 'data-fx-colors="#0f172a,#94a3b8,#38bdf8"',
+          htmlCode: `<div data-fx="liquid-metal tilt-3d" data-fx-max-tilt="12" style="height:320px;border-radius:20px;"></div>`,
+          reactCode: `import { LiquidMetal } from '@votax572002/fluxfx/react';\n\nexport function ChromeCard() {\n  return <LiquidMetal style={{ height: 320, borderRadius: 20 }} />;\n}`,
+        },
+        {
+          id: 'aetheria-ink',
+          title: 'Aetheria Ink Absorption',
+          category: 'webgl',
+          badge: 'aetheria',
+          desc: 'Beer-Lambert pigment absorption in light mode or luminous glowing ribbons in dark mode.',
+          previewType: 'fx',
+          fx: 'aetheria',
+          fxAttrs: 'data-fx-colors="#1e3a5f,#0284c7,#38bdf8"',
+          htmlCode: `<section data-fx="aetheria" data-fx-absorption-gain="1.45" style="min-height:70vh;"></section>`,
+          reactCode: `import { Aetheria } from '@votax572002/fluxfx/react';\n\nexport function EditorialHero() {\n  return <Aetheria absorptionGain={1.45} style={{ minHeight: '70vh' }} />;\n}`,
+        },
+        {
+          id: 'magnetic-tilt-pricing',
+          title: 'Magnetic CTA + 3D Tilt Cards',
+          category: 'dom',
+          badge: 'tilt-3d + magnetic',
+          desc: 'Zero-WebGL micro-interactions for SaaS pricing cards and primary conversion buttons.',
+          previewType: 'fx',
+          fx: 'ink',
+          fxAttrs: 'data-fx-colors="#1e1b4b,#0284c7,#e11d48"',
+          htmlCode: `<div data-fx="tilt-3d" data-fx-max-tilt="12">\n  <button data-fx="magnetic" data-fx-strength="0.35">Get Started</button>\n</div>`,
+          reactCode: `import { TiltCard, Magnetic } from '@votax572002/fluxfx/react';\n\nexport function PricingCard() {\n  return (\n    <TiltCard maxTilt={12}>\n      <Magnetic strength={0.35}><button>Get Started</button></Magnetic>\n    </TiltCard>\n  );\n}`,
+        },
+      ];
+
+      const examplesGrid = document.getElementById('examples-grid');
+      let activeCategory = 'all';
+      let searchQuery = '';
+
+      function renderExamples() {
+        const filtered = EXAMPLES.filter((ex) => {
+          const catOk = activeCategory === 'all' || ex.category === activeCategory;
+          const q = searchQuery.toLowerCase();
+          const qOk =
+            !q ||
+            ex.title.toLowerCase().includes(q) ||
+            ex.badge.toLowerCase().includes(q) ||
+            ex.desc.toLowerCase().includes(q);
+          return catOk && qOk;
+        });
+
+        examplesGrid.innerHTML = filtered
+          .map((ex) => {
+            let thumbInner = '';
+            if (ex.previewType === 'image') {
+              thumbInner = `<img class="thumb-img" src="${ex.image}" alt="${ex.title}" loading="lazy" />`;
+            } else if (ex.previewType === 'svg-mini') {
+              thumbInner = `
+                <div style="height:100%;display:grid;place-items:center;background:linear-gradient(135deg,#0f172a,#1e1b4b);padding:20px;">
+                  <svg viewBox="0 0 300 140" style="width:100%;height:100%;">
+                    <path d="M 20 110 C 90 10, 210 130, 280 28" fill="none" stroke="#fb923c" stroke-width="3.5" stroke-dasharray="8 8" stroke-linecap="round" />
+                    <circle cx="95" cy="54" r="7" fill="#38bdf8" />
+                    <circle cx="205" cy="84" r="7" fill="#fb923c" />
+                  </svg>
+                </div>`;
+            } else {
+              const gradMap = {
+                'spotlight': 'radial-gradient(circle at 50% 45%, #fb923c55, #312e81 60%, #0a0e1a)',
+                'prism-3d': 'radial-gradient(circle at 50% 45%, #38bdf844, #4338ca 55%, #070a16)',
+                'aurora': 'linear-gradient(135deg, #312e81, #06b6d4 55%, #ec4899)',
+                'fluid': 'radial-gradient(circle at 35% 40%, #f43f5e88, #06b6d466, #0f172a)',
+                'liquid-metal': 'linear-gradient(145deg, #0f172a, #475569 50%, #38bdf8 95%)',
+                'aetheria': 'radial-gradient(circle at 60% 45%, #38bdf866, #1e3a5f 60%, #070b14)',
+                'ink': 'radial-gradient(circle at 45% 45%, #e11d4866, #0284c755, #1e1b4b)',
+              };
+              const bgStyle = gradMap[ex.fx] || 'linear-gradient(135deg, #1e1b4b, #0f172a)';
+              thumbInner = `<div class="ex-live-stage" data-preview-fx="${ex.fx}" style="position:absolute;inset:0;background:${bgStyle};"></div>`;
+            }
+
+            return `
+              <article class="example-card" data-ex-id="${ex.id}">
+                <div class="example-thumb">
+                  ${thumbInner}
+                  <div class="example-badge-row">
+                    <span class="mini-tag">${ex.badge}</span>
+                    <span class="mini-tag">${ex.category.toUpperCase()}</span>
+                  </div>
+                </div>
+                <div class="example-body">
+                  <h3>${ex.title}</h3>
+                  <p>${ex.desc}</p>
+                  <div class="example-actions">
+                    <button type="button" class="btn-sm primary" data-open-example="${ex.id}">Live Sandbox &amp; Code</button>
+                    ${ex.externalUrl ? `<a class="btn-sm" href="${ex.externalUrl}" target="_blank" rel="noopener">Full Page &nearr;</a>` : ''}
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+
+      // Mount real WebGL2 preview only while hovering an Examples card (keeps WebGL contexts lean!)
+      let hoveredCleanup = null;
+      examplesGrid.addEventListener('pointerenter', (e) => {
+        const card = e.target.closest('.example-card');
+        if (!card || !FluxFX) return;
+        const stage = card.querySelector('.ex-live-stage');
+        if (!stage) return;
+        const fx = stage.getAttribute('data-preview-fx');
+        if (!fx) return;
+        if (hoveredCleanup) {
+          hoveredCleanup();
+          hoveredCleanup = null;
+        }
+        hoveredCleanup = FluxFX.apply(stage, fx, { quality: 'low' });
+      }, true);
+
+      examplesGrid.addEventListener('pointerleave', (e) => {
+        const card = e.target.closest('.example-card');
+        if (!card || !hoveredCleanup) return;
+        const related = e.relatedTarget;
+        if (related && card.contains(related)) return;
+        hoveredCleanup();
+        hoveredCleanup = null;
+      }, true);
+
+      document.getElementById('example-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cat]');
+        if (!btn) return;
+        activeCategory = btn.dataset.cat;
+        document.querySelectorAll('#example-filters .filter-pill').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        renderExamples();
+      });
+
+      document.getElementById('example-search').addEventListener('input', (e) => {
+        searchQuery = e.target.value.trim();
+        renderExamples();
+      });
+
+      renderExamples();
+
+      // ------------------------------------------------------------------
+      // 4. Sandbox Modal (Live Preview + HTML + React tabs)
+      // ------------------------------------------------------------------
+      const modal = document.getElementById('sandbox-modal');
+      const modalBody = document.getElementById('modal-body');
+      const modalTitle = document.getElementById('modal-title');
+      const modalSubtitle = document.getElementById('modal-subtitle');
+      let currentExample = null;
+      let currentModalTab = 'preview';
+      let modalCleanups = [];
+
+      function cleanupModal() {
+        modalCleanups.forEach((fn) => {
+          try { fn(); } catch {}
+        });
+        modalCleanups = [];
+      }
+
+      function renderModalBody() {
+        cleanupModal();
+        if (!currentExample) return;
+
+        if (currentModalTab === 'html' || currentModalTab === 'react') {
+          const code = currentModalTab === 'html' ? currentExample.htmlCode : currentExample.reactCode;
+          modalBody.innerHTML = `
+            <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+              <button type="button" class="btn-sm primary" id="modal-copy-code">Copy ${currentModalTab.toUpperCase()}</button>
+            </div>
+            <pre class="code-block" id="modal-code-pre"></pre>
+          `;
+          document.getElementById('modal-code-pre').textContent = code;
+          document.getElementById('modal-copy-code').addEventListener('click', (e) => {
+            navigator.clipboard?.writeText(code);
+            e.target.textContent = 'Copied!';
+            setTimeout(() => (e.target.textContent = `Copy ${currentModalTab.toUpperCase()}`), 1400);
+          });
+          return;
+        }
+
+        // Live Preview Tab
+        if (currentExample.id === 'motion-scrub-hero') {
+          modalBody.innerHTML = `
+            <div class="sandbox-stage" id="sb-motion" style="background:radial-gradient(circle at 50% 40%, #ff7a00, #9a3412);display:grid;place-items:center;">
+              <div style="position:relative;z-index:2;align-self:start;padding:18px;text-align:center;">
+                <span class="hud-tag">Move cursor across the modal to track!</span>
+              </div>
+            </div>
+          `;
+          const el = document.getElementById('sb-motion');
+          if (FluxFX && el) {
+            modalCleanups.push(
+              FluxFX.apply(el, 'motion-scrub', {
+                spriteSrc: defaultSpriteUrl,
+                cols: 49,
+                rows: 1,
+                frameCount: 49,
+                trigger: 'cursor',
+                axis: 'x',
+                trackTarget: 'window',
+                idlePosition: 0.5,
+                damping: 11,
+                fit: 'contain',
+                position: 'bottom',
+              })
+            );
+          }
+          return;
+        }
+
+        if (currentExample.id === 'alloy-brush-reveal') {
+          modalBody.innerHTML = `
+            <div class="sandbox-stage" id="sb-brush" style="background:radial-gradient(circle at 50% 35%, #ff731d, #ec4300);">
+              <span class="hud-tag" style="position:absolute;top:14px;left:14px;z-index:3;">Brush over the portrait to reveal</span>
+            </div>
+          `;
+          const el = document.getElementById('sb-brush');
+          if (FluxFX && el) {
+            modalCleanups.push(
+              FluxFX.apply(el, 'brush-reveal', {
+                baseImage: './demo-assets/alloy-human.png',
+                revealImage: './demo-assets/alloy-robot.png',
+                fit: 'contain',
+                position: 'bottom',
+                radius: 0.14,
+                edgeNoise: 0.4,
+                dissipation: 0.985,
+              })
+            );
+          }
+          return;
+        }
+
+        if (currentExample.id === 'animode-lookbook') {
+          modalBody.innerHTML = `
+            <div class="sandbox-stage" id="sb-lookbook" style="display:grid;place-items:center;">
+              <div id="sb-carousel" style="width:100%;height:100%;display:grid;place-items:center;">
+                <div data-fx-slide style="grid-area:1/1;height:82%;"><img src="./demo-assets/animode-shadow.webp" style="height:100%;object-fit:contain;" /></div>
+                <div data-fx-slide style="grid-area:1/1;height:82%;"><img src="./demo-assets/animode-sakura.webp" style="height:100%;object-fit:contain;" /></div>
+                <div data-fx-slide style="grid-area:1/1;height:82%;"><img src="./demo-assets/animode-ace.webp" style="height:100%;object-fit:contain;" /></div>
+              </div>
+            </div>
+          `;
+          const bg = document.getElementById('sb-lookbook');
+          const car = document.getElementById('sb-carousel');
+          if (FluxFX && bg && car) {
+            modalCleanups.push(FluxFX.apply(bg, 'spotlight', { colors: ['#121316', '#4c1d95', '#f472b6'] }));
+            modalCleanups.push(FluxFX.apply(car, 'depth-carousel', { activeIndex: 1, spread: 24, parallax: 18 }));
+          }
+          return;
+        }
+
+        if (currentExample.id === 'scroll-path-story') {
+          modalBody.innerHTML = `
+            <div class="sandbox-stage" style="display:grid;place-items:center;padding:28px;text-align:center;">
+              <div>
+                <span class="step-num">SCROLL-PATH IS LIVE ON THE HOME TAB</span>
+                <h3 style="margin-bottom:8px;">Progressive Dashed SVG Path + Waypoints</h3>
+                <p style="color:var(--muted);max-width:480px;margin:0 auto 16px;">
+                  Visit the Home tab's workflow section or inspect the HTML/React tabs above to copy the complete dashed-SVG scroll setup.
+                </p>
+                <button type="button" class="btn-sm primary" id="jump-to-story">Scroll to Live Story on Home</button>
+              </div>
+            </div>
+          `;
+          document.getElementById('jump-to-story').addEventListener('click', () => {
+            closeModal();
+            switchView('landing');
+            setTimeout(() => document.getElementById('landing-story')?.scrollIntoView({ behavior: 'smooth' }), 80);
+          });
+          return;
+        }
+
+        // Generic WebGL / DOM effect live stage
+        modalBody.innerHTML = `
+          <div class="sandbox-stage" id="sb-generic" style="display:grid;place-items:center;">
+            <div style="position:relative;z-index:3;text-align:center;pointer-events:none;padding:20px;">
+              <span class="hud-tag">${currentExample.badge}</span>
+              <h2 style="color:#fff;margin-top:10px;text-shadow:0 2px 16px rgba(0,0,0,0.5);">${currentExample.title}</h2>
+              <p style="color:rgba(255,255,255,0.85);">Move cursor across the stage to interact</p>
+            </div>
+          </div>
+        `;
+        const genEl = document.getElementById('sb-generic');
+        if (FluxFX && genEl) {
+          const fxName = currentExample.fx || 'aurora';
+          modalCleanups.push(FluxFX.apply(genEl, fxName, { quality: 'high' }));
+        }
+      }
+
+      function openExampleModal(id) {
+        currentExample = EXAMPLES.find((x) => x.id === id) || null;
+        if (!currentExample) return;
+        currentModalTab = 'preview';
+        modalTitle.textContent = currentExample.title;
+        modalSubtitle.textContent = currentExample.desc;
+        document.querySelectorAll('[data-mtab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mtab === 'preview');
+        });
+        modal.classList.add('open');
+        renderModalBody();
+      }
+
+      function closeModal() {
+        cleanupModal();
+        modal.classList.remove('open');
+      }
+
+      examplesGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-open-example]');
+        if (btn) openExampleModal(btn.dataset.openExample);
+      });
+
+      document.querySelectorAll('[data-mtab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentModalTab = btn.dataset.mtab;
+          document.querySelectorAll('[data-mtab]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+          renderModalBody();
+        });
+      });
+
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+
+      // ------------------------------------------------------------------
+      // 5. Universal Prompt Studio Logic
+      // ------------------------------------------------------------------
+      const PRESET_SUBJECTS = {
+        avatar: 'Young creative developer with sleek headphones sitting behind a minimal silver laptop',
+        mascot: 'Stylized 3D Pixar-style turquoise-and-gold chameleon wearing retro sunglasses and a warm knit scarf',
+        retro: 'Editorial person wearing a clean matte-white retro CRT computer monitor helmet and minimalist blazer',
+        product: 'Matte black futuristic running sneaker floating cleanly at studio eye-level',
+        story2d: 'Clean 2D flat-vector illustrator character holding a giant wooden pencil on a crisp editorial canvas',
+      };
+
+      const BG_MAP = {
+        white: { label: '#FFFFFF pure flat white', hex: '#ffffff', chromaAttr: '' },
+        green: { label: '#00FF00 pure chroma green', hex: '#00ff00', chromaAttr: ' data-fx-chroma-key="#00ff00"' },
+        orange: { label: '#FF7A00 vibrant studio orange', hex: '#ff7a00', chromaAttr: '' },
+        dark: { label: '#0B1020 deep studio charcoal', hex: '#0b1020', chromaAttr: '' },
+      };
+
+      const pPreset = document.getElementById('p-preset');
+      const pSubject = document.getElementById('p-subject');
+      const pBg = document.getElementById('p-bg');
+      const pMotion = document.getElementById('p-motion');
+      const pDuration = document.getElementById('p-duration');
+
+      pPreset.addEventListener('change', () => {
+        pSubject.value = PRESET_SUBJECTS[pPreset.value] || pSubject.value;
+        updateUniversalPrompts();
+      });
+
+      function updateUniversalPrompts() {
+        const subject = pSubject.value.trim() || PRESET_SUBJECTS.avatar;
+        const bg = BG_MAP[pBg.value] || BG_MAP.white;
+        const motion = pMotion.value;
+        const dur = pDuration.value;
+
+        document.getElementById('out-prompt-base').textContent =
+          `Using the uploaded reference model/image, generate a clean studio portrait of: ${subject}.\n` +
+          `Pose: dead-center symmetrical anchor pose facing directly toward the camera with calm eye contact.\n` +
+          `Camera: locked tripod eye-level 85mm lens with generous headroom and zero crop clipping.\n` +
+          `Lighting: soft, completely even frontal studio lighting with constant brightness across the frame.\n` +
+          `Background: completely flat, uniform solid ${bg.label} with zero gradients, zero shadows, and zero text.`;
+
+        let framesPrompt = '';
+        if (motion === 'turntable') {
+          framesPrompt =
+            `Generate 4 additional frames from the exact Phase 1A image (keep scale, lighting, and ${bg.label} 100% locked):\n\n` +
+            `• Frame 1 (Far Left Angle): Rotate ONLY the subject -75° to show its left three-quarter/profile view.\n` +
+            `• Frame 2 (Slight Left): Rotate ONLY the subject -35° toward the left.\n` +
+            `• Frame 3 (Center): Use Phase 1A anchor image (0°).\n` +
+            `• Frame 4 (Slight Right): Rotate ONLY the subject +35° toward the right.\n` +
+            `• Frame 5 (Far Right Angle): Rotate ONLY the subject +75° to show its right three-quarter/profile view.`;
+        } else if (motion === 'scroll') {
+          framesPrompt =
+            `Generate 3 scroll milestone frames from the exact Phase 1A image (keep camera, scale, and ${bg.label} 100% locked):\n\n` +
+            `• Frame 1 (Start Pose): Calm standing/resting posture looking slightly down.\n` +
+            `• Frame 2 (Mid Action): Raising hand/prop mid-motion with engaged expression.\n` +
+            `• Frame 3 (Finale Pose): Confident forward pointing/presenting pose looking directly at the viewer.`;
+        } else {
+          framesPrompt =
+            `Use Phase 1A image as the exact pixel-for-pixel reference (keep camera, zoom, shoulders, hands, lighting brightness, and ${bg.label} 100% locked):\n\n` +
+            `• Frame 1 (Far Left): Rotate ONLY the head ~35° toward the LEFT edge and shift eyes to look far left.\n` +
+            `• Frame 2 (Mid Left): Rotate ONLY the head ~15° toward the LEFT and shift eyes mid-left.\n` +
+            `• Frame 3 (Center): Exact Phase 1A center anchor image.\n` +
+            `• Frame 4 (Mid Right): Rotate ONLY the head ~15° toward the RIGHT and shift eyes mid-right.\n` +
+            `• Frame 5 (Far Right): Rotate ONLY the head ~35° toward the RIGHT edge and shift eyes far right.`;
+        }
+        document.getElementById('out-prompt-frames').textContent = framesPrompt;
+
+        const videoPrompt =
+          motion === 'turntable'
+            ? `Smooth continuous ${dur}-second studio animation with a 100% locked tripod camera, zero zoom, zero cuts. Smooth constant-velocity turntable rotation starting from Frame 1 (left angle), passing cleanly through Frame 3 (dead center at exact midpoint), and ending at Frame 5 (right angle). Constant studio brightness, zero flicker, flat ${bg.label} stays completely static.`
+            : motion === 'scroll'
+            ? `Smooth continuous ${dur}-second 2D/studio animation with a 100% locked orthographic camera, zero zoom, zero cuts. Character transitions steadily at a constant linear pace from Frame 1 (resting pose) through Frame 2 (mid action) to Frame 3 (finale pose). Flat ${bg.label} remains 100% static.`
+            : `Smooth continuous ${dur}-second studio animation with a 100% locked tripod camera, zero zoom, zero pan, and zero scene cuts. Starting from Frame 1 (looking far left), the character smoothly turns head and eyes at a steady linear velocity across Frame 3 (brief calm eye contact + one natural micro-blink at the exact midpoint) and finishes at Frame 5 (looking far right). Torso, hands, outfit, and lighting brightness remain 100% constant with zero flicker. Flat ${bg.label} stays completely static.`;
+        document.getElementById('out-prompt-video').textContent = videoPrompt;
+
+        const triggerAttr = motion === 'scroll' ? 'scroll' : 'cursor';
+        const reactChroma = bg.chromaAttr ? `\n  chromaKey="${bg.hex}"` : '';
+        document.getElementById('out-prompt-code').textContent =
+          `<!-- HTML (Zero-JS) -->\n` +
+          `<div\n  data-fx="motion-scrub"\n  data-fx-video-src="/videos/your-flow-output.mp4"\n  data-fx-trigger="${triggerAttr}"\n  data-fx-frame-count="48"\n  data-fx-idle-position="0.5"\n  data-fx-damping="10"${bg.chromaAttr ? `\n ${bg.chromaAttr.trim()}` : ''}\n  style="height: 85vh; background: ${bg.hex};"\n></div>\n\n` +
+          `// React\n<MotionScrub\n  videoSrc="/videos/your-flow-output.mp4"\n  trigger="${triggerAttr}"\n  frameCount={48}\n  idlePosition={0.5}\n  damping={10}${reactChroma}\n  style={{ height: '85vh' }}\n/>`;
+      }
+
+      [pSubject, pBg, pMotion, pDuration].forEach((el) => {
+        el.addEventListener('input', updateUniversalPrompts);
+        el.addEventListener('change', updateUniversalPrompts);
+      });
+      updateUniversalPrompts();
+
+      document.querySelectorAll('[data-copy-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.dataset.copyTarget);
+          if (!target) return;
+          navigator.clipboard?.writeText(target.textContent);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => (btn.textContent = orig), 1400);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

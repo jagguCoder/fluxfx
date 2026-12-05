@@ -17,7 +17,7 @@
     },
     {
       "id": "effects-catalog",
-      "title": "Effects Catalog — Saare 11 FluxFX Effects",
+      "title": "Effects Catalog — Saare 13 FluxFX Effects",
       "type": "catalog",
       "tags": [
         "catalog",
@@ -39,7 +39,9 @@
         "effect-spotlight",
         "effect-tilt-3d",
         "effect-magnetic",
-        "effect-depth-carousel"
+        "effect-depth-carousel",
+        "effect-motion-scrub",
+        "effect-scroll-path"
       ],
       "path": "effects/_catalog.md"
     },
@@ -311,6 +313,58 @@
         "engine-api"
       ],
       "path": "effects/tilt-3d.md"
+    },
+    {
+      "id": "effect-motion-scrub",
+      "title": "motion-scrub — Cursor & Scroll Optimized Video / Sprite Frame Scrubbing Effect",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "motion-scrub",
+        "video-scrub",
+        "sprite-sheet",
+        "cursor-tracking",
+        "scroll-scrub",
+        "character-hero",
+        "atlas-cache",
+        "imagebitmap",
+        "ai-prompts",
+        "google-flow",
+        "higgsfield"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-scroll-path",
+        "effect-brush-reveal",
+        "effect-depth-carousel",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/motion-scrub.md"
+    },
+    {
+      "id": "effect-scroll-path",
+      "title": "scroll-path — DOM Scroll-Drawn SVG Path & Storytelling Waypoints",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "scroll-path",
+        "svg",
+        "scroll",
+        "storytelling",
+        "dashed-line",
+        "waypoints",
+        "2d-portfolio",
+        "zero-cpu"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-motion-scrub",
+        "effect-tilt-3d",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/scroll-path.md"
     },
     {
       "id": "getting-started",

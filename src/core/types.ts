@@ -12,6 +12,14 @@ export type ImageFitMode = 'cover' | 'contain';
 
 export type ImagePosition = 'center' | 'top' | 'bottom';
 
+export type MotionScrubTrigger = 'cursor' | 'scroll' | 'both';
+
+export type MotionScrubAxis = 'x' | 'y' | 'xy';
+
+export type MotionScrubMode = 'auto' | 'atlas' | 'video' | 'sprite';
+
+export type MotionScrubTrackTarget = 'window' | 'element';
+
 export type UniformValue =
     | number
     | [number, number]
@@ -120,6 +128,55 @@ export interface FXOptions extends PerformanceOptions {
     spotRadius?: number;
     spotIntensity?: number;
     spotPosition?: [number, number] | 'center' | 'left' | 'right';
-    onChange?: (detail: { index: number; focused: boolean; element: HTMLElement | null }) => void;
+    onChange?: (detail: { index: number; focused: boolean; total?: number; element: HTMLElement | null }) => void;
+    videoSrc?: string;
+    src?: string;
+    spriteSrc?: string;
+    frames?: string | string[];
+    poster?: string;
+    cols?: number;
+    rows?: number;
+    frameCount?: number;
+    mode?: MotionScrubMode;
+    trigger?: MotionScrubTrigger;
+    axis?: MotionScrubAxis;
+    trackTarget?: MotionScrubTrackTarget;
+    sensitivity?: number;
+    damping?: number;
+    idlePosition?: number;
+    idleTimeout?: number;
+    returnToIdle?: boolean;
+    invert?: boolean;
+    clamp?: boolean;
+    startOffset?: number;
+    endOffset?: number;
+    chromaKey?: string;
+    chromaTolerance?: number;
+    chromaSoftness?: number;
+    crossfade?: boolean;
+    targetFps?: number;
+    tileInset?: number;
+    maxCacheWidth?: number;
+    blendMode?: string;
+    onProgress?: (detail: {
+        progress: number;
+        frame: number;
+        totalFrames: number;
+        ready: boolean;
+        mode: string;
+    }) => void;
+    pathSelector?: string;
+    startOffsetPx?: number;
+    endOffsetPx?: number;
+    offsetTop?: number;
+    offsetBottom?: number;
+    once?: boolean;
+    onWaypoint?: (detail: { element: HTMLElement; index: number; progress: number }) => void;
+    cardSelector?: string;
+    tabSelector?: string;
+    stickyTop?: number;
+    offsetStep?: number;
+    scaleStep?: number;
+    opacityStep?: number;
     [key: string]: unknown;
 }

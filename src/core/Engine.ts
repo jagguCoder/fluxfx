@@ -522,8 +522,13 @@ export class FluxEngine {
             'clickToFocus',
             'disableOnMobile',
             'disableOnDesktop',
+            'clamp',
+            'invert',
+            'returnToIdle',
+            'once',
+            'crossfade',
         ]);
-        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors']);
+        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames']);
 
         for (const [key, rawVal] of Object.entries(el.dataset)) {
             if (!key.startsWith('fx') || key === 'fx' || rawVal === undefined) continue;

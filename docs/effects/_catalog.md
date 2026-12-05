@@ -1,14 +1,14 @@
 ---
 id: effects-catalog
-title: Effects Catalog — Saare 11 FluxFX Effects
+title: Effects Catalog — Saare 13 FluxFX Effects
 type: catalog
 tags: [catalog, effects, list, webgl, dom, react-component, props]
-related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-magnetic, effect-depth-carousel]
+related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-magnetic, effect-depth-carousel, effect-motion-scrub, effect-scroll-path]
 ---
 
 # Effects Catalog
 
-FluxFX mein total 11 effects hain: 8 WebGL aur 3 DOM.
+FluxFX mein total 13 effects hain: 8 WebGL aur 5 DOM.
 
 ## WebGL Effects
 
@@ -30,6 +30,8 @@ FluxFX mein total 11 effects hain: 8 WebGL aur 3 DOM.
 | `tilt-3d` | `<TiltCard/>` | `maxTilt`, `scale`, `glare`, `speed` | Pointer-based 3D perspective tilt aur optional glare highlight. |
 | `magnetic` | `<Magnetic/>` | `strength`, `speed` | Buttons aur interactive elements ko cursor ke paas subtle magnetic pull deta hai. |
 | `depth-carousel` | `<DepthCarousel/>` | `activeIndex`, `focused`, `spread`, `depthScale`, `curve`, `parallax` | 3D curved character/card depth carousel with pointer parallax aur focus detail transition (`0%` idle CPU). |
+| `motion-scrub` | `<MotionScrub/>` | `videoSrc`, `spriteSrc`, `frames`, `trigger`, `axis`, `damping`, `idlePosition`, `chromaKey` | Cursor & scroll optimized video/sprite frame-atlas scrubber with `ImageBitmap` pre-decode cache (`0%` idle CPU). |
+| `scroll-path` | `<ScrollPath/>` | `pathSelector`, `damping`, `offsetTop`, `offsetBottom`, `once` | Scroll-drawn dashed/solid SVG guide path aur milestone waypoint reveal controller (`0%` idle CPU). |
 
 ## Kab Kaunsa Effect Use Karein
 
@@ -44,6 +46,8 @@ FluxFX mein total 11 effects hain: 8 WebGL aur 3 DOM.
 | `brush-reveal` | Interactive dual-image hero portraits (Human ↔ Robot), product X-ray reveals, before/after showcases. |
 | `spotlight` | Character lookbooks, studio product stages, dynamic color-shifting hero backdrops. |
 | `depth-carousel` | 3D anime/fashion lookbooks, multi-character showcases, interactive product carousels. |
+| `motion-scrub` | Cursor-tracking 3D/2D avatar heroes, AI-generated character videos, product 360° turntables, scroll-scrubbed scenes. |
+| `scroll-path` | 2D illustrated portfolios, dashed guide-line storytelling journeys, milestone timelines. |
 | `tilt-3d` | Feature cards, pricing cards, portfolio previews, combo cards. |
 | `magnetic` | Primary CTAs, hero buttons, navbar/action buttons. |
 

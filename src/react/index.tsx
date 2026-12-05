@@ -7,6 +7,10 @@ import type {
     ImageFitMode,
     ImagePosition,
     LayerMode,
+    MotionScrubAxis,
+    MotionScrubMode,
+    MotionScrubTrackTarget,
+    MotionScrubTrigger,
     PrismShape,
     QualityLevel,
     ThemeMode,
@@ -804,6 +808,297 @@ export function DepthCarousel({
         };
         el.addEventListener('fluxfx:change', handler);
         return () => el.removeEventListener('fluxfx:change', handler);
+    }, [ref]);
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface MotionScrubProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onProgress'>, DeviceTargetingProps {
+    as?: React.ElementType;
+    /** MP4 / WebM video source for scroll or cursor scrubbing */
+    videoSrc?: string;
+    /** Alias for videoSrc */
+    src?: string;
+    /** Sprite-sheet image grid URL (e.g. 3x3 or 4x4 grid) */
+    spriteSrc?: string;
+    /** Discrete list of frame image URLs */
+    frames?: string | string[];
+    poster?: string;
+    cols?: number;
+    rows?: number;
+    frameCount?: number;
+    mode?: MotionScrubMode;
+    trigger?: MotionScrubTrigger;
+    axis?: MotionScrubAxis;
+    trackTarget?: MotionScrubTrackTarget;
+    sensitivity?: number;
+    damping?: number;
+    idlePosition?: number;
+    idleTimeout?: number;
+    returnToIdle?: boolean;
+    invert?: boolean;
+    clamp?: boolean;
+    fit?: ImageFitMode;
+    position?: ImagePosition;
+    startOffset?: number;
+    endOffset?: number;
+    chromaKey?: string;
+    chromaTolerance?: number;
+    chromaSoftness?: number;
+    crossfade?: boolean;
+    targetFps?: number;
+    tileInset?: number;
+    maxCacheWidth?: number;
+    blendMode?: string;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+    onProgress?: (detail: {
+        progress: number;
+        frame: number;
+        totalFrames: number;
+        ready: boolean;
+        mode: string;
+    }) => void;
+}
+
+export function MotionScrub({
+    as = 'div',
+    videoSrc,
+    src,
+    spriteSrc,
+    frames,
+    poster,
+    cols = 4,
+    rows = 4,
+    frameCount,
+    mode = 'auto',
+    trigger = 'scroll',
+    axis = 'y',
+    trackTarget = 'window',
+    sensitivity = 1.0,
+    damping = 10,
+    idlePosition = 0.5,
+    idleTimeout = 0,
+    returnToIdle = true,
+    invert = false,
+    clamp = true,
+    fit = 'contain',
+    position = 'center',
+    startOffset = 0,
+    endOffset = 1,
+    chromaKey,
+    chromaTolerance = 0.34,
+    chromaSoftness = 0.14,
+    crossfade = true,
+    targetFps = 24,
+    tileInset = 0,
+    maxCacheWidth = 540,
+    blendMode = 'normal',
+    respectReducedMotion = true,
+    disabled = false,
+    onProgress,
+    children,
+    ...rest
+}: MotionScrubProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onProgressRef = useRef(onProgress);
+    onProgressRef.current = onProgress;
+
+    const ref = useFX<HTMLElement>(
+        'motion-scrub',
+        {
+            videoSrc,
+            src,
+            spriteSrc,
+            frames,
+            poster,
+            cols,
+            rows,
+            frameCount,
+            mode,
+            trigger,
+            axis,
+            trackTarget,
+            sensitivity,
+            damping,
+            idlePosition,
+            idleTimeout,
+            returnToIdle,
+            invert,
+            clamp,
+            fit,
+            position,
+            startOffset,
+            endOffset,
+            chromaKey,
+            chromaTolerance,
+            chromaSoftness,
+            crossfade,
+            targetFps,
+            tileInset,
+            maxCacheWidth,
+            blendMode,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const handler = (e: Event) => {
+            const custom = e as CustomEvent<{
+                progress: number;
+                frame: number;
+                totalFrames: number;
+                ready: boolean;
+                mode: string;
+            }>;
+            onProgressRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:scrub', handler);
+        return () => el.removeEventListener('fluxfx:scrub', handler);
+    }, [ref]);
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface ScrollPathProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    /** CSS selector for target SVG path inside container (default: '[data-fx-path], path') */
+    pathSelector?: string;
+    /** Exponential smoothing speed (default: 10) */
+    damping?: number;
+    /** Viewport fraction where drawing begins (default: 0.72) */
+    offsetTop?: number;
+    /** Viewport fraction where drawing finishes (default: 0.35) */
+    offsetBottom?: number;
+    /** Keep waypoints marked as reached once scrolled past (default: false) */
+    once?: boolean;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+    onWaypoint?: (detail: { element: HTMLElement; index: number; progress: number }) => void;
+}
+
+export function ScrollPath({
+    as = 'section',
+    pathSelector = '[data-fx-path], path',
+    damping = 10,
+    offsetTop = 0.72,
+    offsetBottom = 0.35,
+    once = false,
+    respectReducedMotion = true,
+    disabled = false,
+    onWaypoint,
+    children,
+    ...rest
+}: ScrollPathProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onWaypointRef = useRef(onWaypoint);
+    onWaypointRef.current = onWaypoint;
+
+    const ref = useFX<HTMLElement>(
+        'scroll-path',
+        {
+            pathSelector,
+            damping,
+            offsetTop,
+            offsetBottom,
+            once,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const handler = (e: Event) => {
+            const custom = e as CustomEvent<{
+                element: HTMLElement;
+                index: number;
+                progress: number;
+            }>;
+            onWaypointRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:waypoint', handler);
+        return () => el.removeEventListener('fluxfx:waypoint', handler);
+    }, [ref]);
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface CardStackProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onChange'>, DeviceTargetingProps {
+    as?: React.ElementType;
+    /** CSS selector for stacked card panels inside container (default: '[data-fx-stack-card]') */
+    cardSelector?: string;
+    /** CSS selector for optional sticky navigation tabs inside container (default: '[data-fx-stack-tab]') */
+    tabSelector?: string;
+    /** Sticky top offset in px where active cards pin (auto-calculates below nav if omitted) */
+    stickyTop?: number;
+    /** Vertical upward peek offset per stacked layer behind active card in px (default: 16) */
+    offsetStep?: number;
+    /** Scale reduction per stacked depth layer (default: 0.045) */
+    scaleStep?: number;
+    /** Subtle opacity drop per stacked depth layer (default: 0.08) */
+    opacityStep?: number;
+    /** Exponential smoothing speed during scroll (default: 14) */
+    damping?: number;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+    onChange?: (detail: { index: number; total: number; element: HTMLElement | null }) => void;
+}
+
+export function CardStack({
+    as = 'section',
+    cardSelector = '[data-fx-stack-card]',
+    tabSelector = '[data-fx-stack-tab]',
+    stickyTop,
+    offsetStep = 16,
+    scaleStep = 0.045,
+    opacityStep = 0.08,
+    damping = 14,
+    respectReducedMotion = true,
+    disabled = false,
+    onChange,
+    children,
+    ...rest
+}: CardStackProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    const ref = useFX<HTMLElement>(
+        'card-stack',
+        {
+            cardSelector,
+            tabSelector,
+            stickyTop,
+            offsetStep,
+            scaleStep,
+            opacityStep,
+            damping,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const handler = (e: Event) => {
+            const custom = e as CustomEvent<{
+                index: number;
+                total: number;
+                element: HTMLElement | null;
+            }>;
+            onChangeRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:stackchange', handler);
+        return () => el.removeEventListener('fluxfx:stackchange', handler);
     }, [ref]);
 
     return React.createElement(as, { ref, ...domRest }, children);

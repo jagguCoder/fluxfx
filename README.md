@@ -1,9 +1,9 @@
 # FluxFX
 
-FluxFX is a browser animation engine with **8 WebGL2 effects** and **3 DOM effects**. Use it from plain HTML, React, Next.js, or Astro to add interactive shader visuals and interface motion.
+FluxFX is a browser animation engine with **8 WebGL2 effects** and **5 DOM effects**. Use it from plain HTML, React, Next.js, or Astro to add interactive shader visuals and interface motion.
 
 - **WebGL2 effects:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
-- **DOM effects:** Tilt 3D, Magnetic, Depth Carousel
+- **DOM effects:** Tilt 3D, Magnetic, Depth Carousel, Motion Scrub, Scroll Path
 - **Integrations:** HTML attributes, JavaScript API, React components and `useFX`
 - **Lifecycle features:** cleanup helpers, viewport pausing, reduced-motion support, adaptive rendering controls
 

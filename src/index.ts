@@ -10,6 +10,9 @@ import { spotlightEffect } from './effects/webgl/spotlight';
 import { tilt3dEffect } from './effects/dom/tilt3d';
 import { magneticEffect } from './effects/dom/magnetic';
 import { depthCarouselEffect } from './effects/dom/depthCarousel';
+import { motionScrubEffect } from './effects/dom/motionScrub';
+import { scrollPathEffect } from './effects/dom/scrollPath';
+import { cardStackEffect } from './effects/dom/cardStack';
 
 engine
     .register(auroraEffect)
@@ -22,7 +25,10 @@ engine
     .register(spotlightEffect)
     .register(tilt3dEffect)
     .register(magneticEffect)
-    .register(depthCarouselEffect);
+    .register(depthCarouselEffect)
+    .register(motionScrubEffect)
+    .register(scrollPathEffect)
+    .register(cardStackEffect);
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
@@ -38,6 +44,10 @@ export type {
     ImageFitMode,
     ImagePosition,
     LayerMode,
+    MotionScrubAxis,
+    MotionScrubMode,
+    MotionScrubTrackTarget,
+    MotionScrubTrigger,
     PrismShape,
     QualityLevel,
     ThemeMode,
