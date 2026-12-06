@@ -53,7 +53,7 @@ Nahi. Components aur `useFX` hook StrictMode safe hain; double mount par duplica
 
 ## Kitne effects available hain?
 
-7: `aurora`, `liquid-metal`, `fluid`, `ink`, `aetheria` (WebGL) aur `tilt-3d`, `magnetic` (DOM). Dekho `effects/_catalog.md`.
+16: 8 WebGL effects aur 8 DOM effects. DOM list mein `pendulum` bhi hai. Saare naam aur props ke liye `effects/_catalog.md` dekho.
 
 ## Colors kaun se formats mein de sakte hain?
 

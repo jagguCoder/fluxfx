@@ -17,7 +17,7 @@
     },
     {
       "id": "effects-catalog",
-      "title": "Effects Catalog — Saare 13 FluxFX Effects",
+      "title": "Effects Catalog — Saare 16 FluxFX Effects",
       "type": "catalog",
       "tags": [
         "catalog",
@@ -38,10 +38,13 @@
         "effect-brush-reveal",
         "effect-spotlight",
         "effect-tilt-3d",
+        "effect-pendulum",
         "effect-magnetic",
         "effect-depth-carousel",
         "effect-motion-scrub",
-        "effect-scroll-path"
+        "effect-gaze-avatar",
+        "effect-scroll-path",
+        "effect-card-stack"
       ],
       "path": "effects/_catalog.md"
     },
@@ -343,6 +346,29 @@
       "path": "effects/motion-scrub.md"
     },
     {
+      "id": "effect-gaze-avatar",
+      "title": "gaze-avatar — Cursor-Tracking Avatar Gaze Effect",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "gaze-avatar",
+        "cursor-tracking",
+        "avatar",
+        "character-gaze",
+        "sprite-sheet",
+        "image-frames",
+        "deadzone",
+        "touch-fallback"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-motion-scrub",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/gaze-avatar.md"
+    },
+    {
       "id": "effect-scroll-path",
       "title": "scroll-path — DOM Scroll-Drawn SVG Path & Storytelling Waypoints",
       "type": "effect",
@@ -365,6 +391,49 @@
         "usage-react"
       ],
       "path": "effects/scroll-path.md"
+    },
+    {
+      "id": "effect-pendulum",
+      "title": "pendulum — Damped Physical DOM Swing",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "pendulum",
+        "swing",
+        "physics",
+        "spring-damper",
+        "dom",
+        "badge",
+        "reduced-motion"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-tilt-3d",
+        "effect-scroll-path",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/pendulum.md"
+    },
+    {
+      "id": "effect-card-stack",
+      "title": "card-stack — Scroll-Driven Sticky DOM Card Stack",
+      "type": "effect",
+      "category": "dom",
+      "tags": [
+        "card-stack",
+        "scroll",
+        "sticky",
+        "dom",
+        "stacked-cards"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-scroll-path",
+        "usage-html",
+        "usage-react"
+      ],
+      "path": "effects/card-stack.md"
     },
     {
       "id": "getting-started",
@@ -432,6 +501,25 @@
         "effect-magnetic"
       ],
       "path": "reference/engine-api.md"
+    },
+    {
+      "id": "declarative-scenes",
+      "title": "Declarative Scenes — Schema to FluxFX Execution Plan",
+      "type": "reference",
+      "tags": [
+        "declarative-scene",
+        "json",
+        "editor",
+        "schema",
+        "compile",
+        "pendulum"
+      ],
+      "related": [
+        "effects-catalog",
+        "effect-pendulum",
+        "engine-api"
+      ],
+      "path": "reference/declarative-scenes.md"
     },
     {
       "id": "faq",

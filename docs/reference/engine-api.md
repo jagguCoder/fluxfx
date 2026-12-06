@@ -69,4 +69,4 @@ Ek hi element par **WebGL + DOM** effect saath laga sakte hain, jaise `data-fx="
 
 ## GPU Context Limit
 
-Browsers ek page par `~8–16` WebGL contexts tak allow karte hain. DOM effects (`tilt-3d`, `magnetic`) WebGL context nahi banate, isliye unse ye limit nahi bharti.
+Browsers ek page par `~8–16` WebGL contexts tak allow karte hain. DOM effects (`tilt-3d`, `magnetic`, `pendulum`) WebGL context nahi banate, isliye unse ye limit nahi bharti.

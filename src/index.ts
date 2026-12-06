@@ -8,11 +8,14 @@ import { prism3dEffect } from './effects/webgl/prism3d';
 import { brushRevealEffect } from './effects/webgl/brushReveal';
 import { spotlightEffect } from './effects/webgl/spotlight';
 import { tilt3dEffect } from './effects/dom/tilt3d';
+import { pendulumEffect } from './effects/dom/pendulum';
 import { magneticEffect } from './effects/dom/magnetic';
 import { depthCarouselEffect } from './effects/dom/depthCarousel';
 import { motionScrubEffect } from './effects/dom/motionScrub';
+import { gazeAvatarEffect } from './effects/dom/gazeAvatar';
 import { scrollPathEffect } from './effects/dom/scrollPath';
 import { cardStackEffect } from './effects/dom/cardStack';
+import { compileScene, mountScene } from './core/scene';
 
 engine
     .register(auroraEffect)
@@ -24,14 +27,18 @@ engine
     .register(brushRevealEffect)
     .register(spotlightEffect)
     .register(tilt3dEffect)
+    .register(pendulumEffect)
     .register(magneticEffect)
     .register(depthCarouselEffect)
     .register(motionScrubEffect)
+    .register(gazeAvatarEffect)
     .register(scrollPathEffect)
     .register(cardStackEffect);
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
+export { compileScene, mountScene };
+export type { FluxScene, SceneEffect, SceneEffectName, SceneOperation } from './core/scene';
 export type { FluxStats } from './core/Engine';
 export { WebGLQuad } from './core/webGLQuad';
 export { createWebGLEffect } from './effects/webgl/factory';
@@ -44,10 +51,12 @@ export type {
     ImageFitMode,
     ImagePosition,
     LayerMode,
+    PendulumAnchor,
     MotionScrubAxis,
     MotionScrubMode,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
+    GazeAvatarTouchFallback,
     PrismShape,
     QualityLevel,
     ThemeMode,

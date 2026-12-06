@@ -12,7 +12,7 @@ FluxFX ek reusable, zero-dependency, HTML-first front-end animation library hai 
 
 ## FluxFX Kya Hai
 
-FluxFX mein 7 built-in effects hain: 5 WebGL (`aurora`, `liquid-metal`, `fluid`, `ink`, `aetheria`) aur 2 DOM (`tilt-3d`, `magnetic`). Inhe teen tareeqon se use kar sakte hain: plain HTML (`data-fx` attributes), React (components / `useFX` hook), aur Next.js (App Router, `'use client'` ke saath).
+FluxFX mein 16 built-in effects hain: 8 WebGL aur 8 DOM. DOM group mein pointer-driven effects (`tilt-3d`, `magnetic`, `pendulum`), scroll/story effects, aur media/card components shamil hain. Inhe HTML (`data-fx`), JavaScript API, React, Next.js aur Astro se use kar sakte hain.
 
 ## Architecture: Plugin / Engine
 
@@ -34,7 +34,7 @@ Developer `"red"`, `"green"`, `"white"`, `#hex`, ya `rgb()`/`hsl()` de sakta hai
 
 ## Architecture: DOM Effects
 
-`tilt-3d` aur `magnetic` mein WebGL context nahi banta — ye cursor/pointer movement ke hisaab se directly element ke CSS transform (aur glare) par kaam karte hain. Isliye browser ki GPU context limit (`~8–16` contexts) bachti hai, aur ye WebGL effects ke saath stack bhi ho sakte hain.
+DOM effects mein WebGL context nahi banta. `tilt-3d`, `magnetic`, aur `pendulum` browser ke CSS transform properties update karte hain; pendulum bounded physics steps ko shared ticker se chalata hai aur settle hone par sleep karta hai. Ye DOM effects WebGL effects ke saath stack ho sakte hain.
 
 ## Website Banane Mein Fayda
 

@@ -6,6 +6,17 @@ export type LayerMode = 'background' | 'overlay';
 
 export type PrismShape = 'prism' | 'torus' | 'orb';
 
+export type PendulumAnchor =
+    | 'top-left'
+    | 'top-center'
+    | 'top-right'
+    | 'center-left'
+    | 'center'
+    | 'center-right'
+    | 'bottom-left'
+    | 'bottom-center'
+    | 'bottom-right';
+
 export type DeviceTarget = 'all' | 'desktop' | 'mobile' | 'tablet';
 
 export type ImageFitMode = 'cover' | 'contain';
@@ -19,6 +30,8 @@ export type MotionScrubAxis = 'x' | 'y' | 'xy';
 export type MotionScrubMode = 'auto' | 'atlas' | 'video' | 'sprite';
 
 export type MotionScrubTrackTarget = 'window' | 'element';
+
+export type GazeAvatarTouchFallback = 'idle' | 'track';
 
 export type UniformValue =
     | number
@@ -98,6 +111,16 @@ export interface FXOptions extends PerformanceOptions {
     color3?: string;
     interactive?: boolean;
     maxTilt?: number;
+    /** Pendulum pivot position on the target element. */
+    anchor?: PendulumAnchor;
+    /** Pendulum pivot-to-center distance in CSS pixels; defaults to half the target height. */
+    length?: number;
+    /** Gravitational acceleration in CSS pixels per second squared. */
+    gravity?: number;
+    /** Maximum pendulum deflection in degrees. */
+    maxAngle?: number;
+    /** Initial deflection in degrees. */
+    initialAngle?: number;
     scale?: number;
     perspective?: number;
     glare?: boolean;
@@ -133,6 +156,8 @@ export interface FXOptions extends PerformanceOptions {
     src?: string;
     spriteSrc?: string;
     frames?: string | string[];
+    /** Alias for `frames` used by GazeAvatar. */
+    sources?: string | string[];
     poster?: string;
     cols?: number;
     rows?: number;
@@ -143,6 +168,14 @@ export interface FXOptions extends PerformanceOptions {
     trackTarget?: MotionScrubTrackTarget;
     sensitivity?: number;
     damping?: number;
+    /** Optional center deadzone for cursor input, normalized from 0 to 0.45. */
+    deadzone?: number;
+    /** Normalized progress stops (0-1), one stop per source/frame. */
+    zones?: number[];
+    /** GazeAvatar alias for damping. */
+    smoothing?: number;
+    /** On coarse-pointer devices, keep the avatar at idle or allow pointer tracking. */
+    touchFallback?: GazeAvatarTouchFallback;
     idlePosition?: number;
     idleTimeout?: number;
     returnToIdle?: boolean;

@@ -12,7 +12,7 @@ Components aur `useFX` hook React `StrictMode` safe hain — double mount par du
 
 ## React Components Ki List
 
-`<Aurora/>`, `<LiquidMetal/>`, `<Fluid/>`, `<Ink/>`, `<Aetheria/>`, `<TiltCard/>`, `<Magnetic/>` — inke andar seedha JSX children daal sakte hain.
+`<Aurora/>`, `<LiquidMetal/>`, `<Fluid/>`, `<Ink/>`, `<Aetheria/>`, `<TiltCard/>`, `<Pendulum/>`, `<Magnetic/>` — inke andar seedha JSX children daal sakte hain.
 
 ## React Component API Example
 
@@ -24,6 +24,7 @@ import {
   Ink,
   Aetheria,
   TiltCard,
+  Pendulum,
   Magnetic,
   useFX,
 } from './src/react'; // ya package name se
@@ -105,6 +106,10 @@ export function DemoPage() {
       <TiltCard maxTilt={14} glare style={{ padding: 24, borderRadius: 16 }}>
         <h3>Tilt Card</h3>
       </TiltCard>
+
+      <Pendulum as="span" length={54} initialAngle={14} damping={1.2}>
+        Hanging badge
+      </Pendulum>
 
       <div ref={cardRef} style={{ padding: 24, borderRadius: 16 }}>
         <h3>useFX Custom Div</h3>

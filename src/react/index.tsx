@@ -11,6 +11,8 @@ import type {
     MotionScrubMode,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
+    GazeAvatarTouchFallback,
+    PendulumAnchor,
     PrismShape,
     QualityLevel,
     ThemeMode,
@@ -327,6 +329,59 @@ export function TiltCard({
     const ref = useFX<HTMLElement>(
         'tilt-3d',
         { maxTilt, scale, perspective, glare, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface PendulumProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    anchor?: PendulumAnchor;
+    length?: number;
+    gravity?: number;
+    damping?: number;
+    maxAngle?: number;
+    initialAngle?: number;
+    sensitivity?: number;
+    speed?: number;
+    interactive?: boolean;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function Pendulum({
+    as = 'div',
+    anchor = 'top-center',
+    length,
+    gravity = 980,
+    damping = 1.1,
+    maxAngle = 35,
+    initialAngle = 12,
+    sensitivity = 4,
+    speed = 1,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: PendulumProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'pendulum',
+        {
+            anchor,
+            length,
+            gravity,
+            damping,
+            maxAngle,
+            initialAngle,
+            sensitivity,
+            speed,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
         disabled
     );
 
@@ -955,6 +1010,121 @@ export function MotionScrub({
                 ready: boolean;
                 mode: string;
             }>;
+            onProgressRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:scrub', handler);
+        return () => el.removeEventListener('fluxfx:scrub', handler);
+    }, [ref]);
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface GazeAvatarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onProgress'>, DeviceTargetingProps {
+    as?: React.ElementType;
+    /** Individual gaze poses, ordered left-to-right (or row-major for an xy grid). */
+    sources?: string | string[];
+    /** Alias for sources. */
+    frames?: string | string[];
+    /** Optional sprite sheet containing the gaze poses. */
+    spriteSrc?: string;
+    poster?: string;
+    cols?: number;
+    rows?: number;
+    frameCount?: number;
+    axis?: MotionScrubAxis;
+    trackTarget?: MotionScrubTrackTarget;
+    /** Exponential follow speed; larger values respond faster. */
+    smoothing?: number;
+    /** Normalized center deadzone from 0 to 0.45. */
+    deadzone?: number;
+    /** Normalized progress stops, with one stop per source frame. */
+    zones?: number[];
+    sensitivity?: number;
+    idlePosition?: number;
+    returnToIdle?: boolean;
+    touchFallback?: GazeAvatarTouchFallback;
+    fit?: ImageFitMode;
+    position?: ImagePosition;
+    chromaKey?: string;
+    chromaTolerance?: number;
+    chromaSoftness?: number;
+    crossfade?: boolean;
+    disabled?: boolean;
+    respectReducedMotion?: boolean;
+    onProgress?: (detail: { progress: number; frame: number; totalFrames: number; ready: boolean; mode: string }) => void;
+}
+
+/** Cursor-following avatar with cached frame rendering and no per-pointer React renders. */
+export function GazeAvatar({
+    as = 'div',
+    sources,
+    frames,
+    spriteSrc,
+    poster,
+    cols = 1,
+    rows = 1,
+    frameCount,
+    axis = 'x',
+    trackTarget = 'window',
+    smoothing = 12,
+    deadzone = 0.035,
+    zones,
+    sensitivity = 1,
+    idlePosition = 0.5,
+    returnToIdle = true,
+    touchFallback = 'idle',
+    fit = 'contain',
+    position = 'bottom',
+    chromaKey,
+    chromaTolerance,
+    chromaSoftness,
+    crossfade = false,
+    disabled = false,
+    respectReducedMotion = true,
+    onProgress,
+    children,
+    ...rest
+}: GazeAvatarProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onProgressRef = useRef(onProgress);
+    onProgressRef.current = onProgress;
+
+    const ref = useFX<HTMLElement>(
+        'gaze-avatar',
+        {
+            sources,
+            frames,
+            spriteSrc,
+            poster,
+            cols,
+            rows,
+            frameCount,
+            axis,
+            trackTarget,
+            smoothing,
+            deadzone,
+            zones,
+            sensitivity,
+            idlePosition,
+            returnToIdle,
+            touchFallback,
+            fit,
+            position,
+            chromaKey,
+            chromaTolerance,
+            chromaSoftness,
+            crossfade,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const handler = (e: Event) => {
+            const custom = e as CustomEvent<{ progress: number; frame: number; totalFrames: number; ready: boolean; mode: string }>;
             onProgressRef.current?.(custom.detail);
         };
         el.addEventListener('fluxfx:scrub', handler);

@@ -52,6 +52,9 @@ CamelCase JS options ko HTML mein kebab-case attribute banate hain:
 | `maxTilt` | `data-fx-max-tilt="12"` |
 | `glare` | `data-fx-glare="true"` |
 | `strength` | `data-fx-strength="0.45"` |
+| Pendulum `anchor` | `data-fx-anchor="top-center"` |
+| Pendulum `initialAngle` | `data-fx-initial-angle="14"` |
+| Pendulum `length` | `data-fx-length="54"` |
 
 ## HTML Examples
 
@@ -82,6 +85,15 @@ CamelCase JS options ko HTML mein kebab-case attribute banate hain:
 >
   <h3>Combo Card</h3>
 </div>
+
+<!-- Generic hanging element with a damped swing -->
+<span
+  data-fx="pendulum"
+  data-fx-anchor="top-center"
+  data-fx-length="54"
+  data-fx-initial-angle="14"
+  data-fx-damping="1.2"
+>FX</span>
 ```
 
 ## HTML Notes

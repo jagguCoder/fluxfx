@@ -1,14 +1,14 @@
 ---
 id: effects-catalog
-title: Effects Catalog — Saare 13 FluxFX Effects
+title: Effects Catalog — Saare 16 FluxFX Effects
 type: catalog
 tags: [catalog, effects, list, webgl, dom, react-component, props]
-related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-magnetic, effect-depth-carousel, effect-motion-scrub, effect-scroll-path]
+related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-pendulum, effect-magnetic, effect-depth-carousel, effect-motion-scrub, effect-gaze-avatar, effect-scroll-path, effect-card-stack]
 ---
 
 # Effects Catalog
 
-FluxFX mein total 13 effects hain: 8 WebGL aur 5 DOM.
+FluxFX mein total 16 effects hain: 8 WebGL aur 8 DOM.
 
 ## WebGL Effects
 
@@ -28,10 +28,13 @@ FluxFX mein total 13 effects hain: 8 WebGL aur 5 DOM.
 | Effect (`data-fx`) | React Component | Key Options / Props | Description |
 |---|---|---|---|
 | `tilt-3d` | `<TiltCard/>` | `maxTilt`, `scale`, `glare`, `speed` | Pointer-based 3D perspective tilt aur optional glare highlight. |
+| `pendulum` | `<Pendulum/>` | `anchor`, `length`, `gravity`, `damping`, `initialAngle`, `maxAngle`, `sensitivity` | Adjustable pivot aur damped physics ke saath hanging element swing; pointer impulse optional. |
 | `magnetic` | `<Magnetic/>` | `strength`, `speed` | Buttons aur interactive elements ko cursor ke paas subtle magnetic pull deta hai. |
 | `depth-carousel` | `<DepthCarousel/>` | `activeIndex`, `focused`, `spread`, `depthScale`, `curve`, `parallax` | 3D curved character/card depth carousel with pointer parallax aur focus detail transition (`0%` idle CPU). |
 | `motion-scrub` | `<MotionScrub/>` | `videoSrc`, `spriteSrc`, `frames`, `trigger`, `axis`, `damping`, `idlePosition`, `chromaKey` | Cursor & scroll optimized video/sprite frame-atlas scrubber with `ImageBitmap` pre-decode cache (`0%` idle CPU). |
+| `gaze-avatar` | `<GazeAvatar/>` | `sources`, `spriteSrc`, `axis`, `smoothing`, `deadzone`, `zones`, `idlePosition` | Cursor-following avatar poses with damped 1D/2D gaze, a jitter deadzone, and touch-safe idle fallback. |
 | `scroll-path` | `<ScrollPath/>` | `pathSelector`, `damping`, `offsetTop`, `offsetBottom`, `once` | Scroll-drawn dashed/solid SVG guide path aur milestone waypoint reveal controller (`0%` idle CPU). |
+| `card-stack` | `<CardStack/>` | `cardSelector`, `tabSelector`, `stickyTop`, `offsetStep`, `scaleStep`, `opacityStep` | Scroll-driven sticky card stack with optional tab navigation. |
 
 ## Kab Kaunsa Effect Use Karein
 
@@ -50,9 +53,10 @@ FluxFX mein total 13 effects hain: 8 WebGL aur 5 DOM.
 | `scroll-path` | 2D illustrated portfolios, dashed guide-line storytelling journeys, milestone timelines. |
 | `tilt-3d` | Feature cards, pricing cards, portfolio previews, combo cards. |
 | `magnetic` | Primary CTAs, hero buttons, navbar/action buttons. |
+| `pendulum` | Hanging badges, charms, labels, and small decorative elements that should swing and settle. |
 
 ## Type Summary
 
 - **WebGL effects** GPU context banate hain; off-screen hone par auto-pause hote hain.
-- **DOM effects** (`tilt-3d`, `magnetic`) WebGL context nahi banate; mouse hatate hi 0% CPU sleep.
+- **DOM effects** WebGL context nahi banate; idle/sleep behavior har effect ke interaction model par depend karta hai.
 - WebGL + DOM ek element par combine ho sakte hain (`liquid-metal tilt-3d`). `tilt-3d` + `magnetic` same element par nahi (dekho `reference/engine-api.md`).

@@ -528,7 +528,7 @@ export class FluxEngine {
             'once',
             'crossfade',
         ]);
-        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames']);
+        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames', 'sources']);
 
         for (const [key, rawVal] of Object.entries(el.dataset)) {
             if (!key.startsWith('fx') || key === 'fx' || rawVal === undefined) continue;
@@ -548,6 +548,11 @@ export class FluxEngine {
                     .split(',')
                     .map((s) => s.trim())
                     .filter(Boolean);
+            } else if (prop === 'zones') {
+                opts.zones = trimmed
+                    .split(',')
+                    .map((s) => Number(s.trim()))
+                    .filter((n) => Number.isFinite(n));
             } else if (trimmed !== '' && !Number.isNaN(Number(trimmed))) {
                 opts[prop] = Number(trimmed);
             } else {

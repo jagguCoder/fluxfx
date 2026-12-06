@@ -1,9 +1,9 @@
 # FluxFX
 
-FluxFX is a TypeScript animation library for interactive web interfaces. It provides **8 WebGL2 shader effects** and **6 DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
+FluxFX is a TypeScript animation library for interactive web interfaces. It provides **8 WebGL2 shader effects** and **8 DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
 
 - **WebGL2:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
-- **DOM:** Tilt 3D, Magnetic, Depth Carousel, Motion Scrub, Scroll Path, Card Stack
+- **DOM:** Tilt 3D, Pendulum, Magnetic, Depth Carousel, Motion Scrub, Gaze Avatar, Scroll Path, Card Stack
 - **Integrations:** HTML data attributes, JavaScript API, typed React components, and `useFX`
 - **Controls:** cleanup helpers, reduced-motion support, viewport pausing, and adaptive rendering options
 
@@ -71,6 +71,36 @@ if (element) {
 ```
 
 `FluxFX.apply()` returns a cleanup function. The engine also provides `init()`, `update()`, `destroyAll()`, and `getStats()`.
+
+For a small declarative scene schema covering selected effects, see [Declarative scenes (PoC)](docs/reference/declarative-scenes.md).
+
+## Cursor-tracking avatar
+
+Use a sprite grid for a multi-direction gaze, or pass individual pose images with `sources`. Gaze Avatar smooths pointer input on the shared engine ticker, ignores small movements around the center, and returns to the resting pose when the pointer leaves.
+
+```tsx
+import { GazeAvatar } from '@votax572002/fluxfx/react';
+
+export function CharacterHero() {
+  return (
+    <GazeAvatar
+      spriteSrc="/images/avatar-poses.jpg"
+      cols={3}
+      rows={3}
+      frameCount={9}
+      axis="xy"
+      smoothing={12}
+      deadzone={0.035}
+      idlePosition={0.5}
+      style={{ minHeight: 420, position: 'relative', overflow: 'hidden' }}
+    />
+  );
+}
+```
+
+The HTML API uses `data-fx="gaze-avatar"`; see the [Gaze Avatar guide](https://fluxfx.votax.website/docs/effects/gaze-avatar/) for source lists, custom zones, and touch fallback options.
+
+For a configurable, physics-based hanging swing, use the `pendulum` DOM effect through HTML attributes, the JavaScript API, or the `<Pendulum/>` React component. See [the Pendulum guide](https://fluxfx.votax.website/docs/effects/pendulum/).
 
 ## Documentation
 

@@ -7,6 +7,7 @@ import type {
     MotionScrubMode,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
+    GazeAvatarTouchFallback,
 } from '../../core/types';
 
 type CachedFrame = ImageBitmap | HTMLCanvasElement;
@@ -25,6 +26,9 @@ interface ResolvedConfig {
     trackTarget: MotionScrubTrackTarget;
     sensitivity: number;
     damping: number;
+    deadzone: number;
+    zones: number[];
+    touchFallback: GazeAvatarTouchFallback;
     idlePosition: number;
     idleTimeout: number;
     returnToIdle: boolean;
@@ -83,6 +87,38 @@ function resolveFrames(val: unknown): string[] {
             .filter(Boolean);
     }
     return [];
+}
+
+function resolveZones(val: unknown): number[] {
+    if (!Array.isArray(val)) return [];
+    const zones = val.map(Number);
+    if (zones.length < 2 || zones.some((zone) => !Number.isFinite(zone))) return [];
+    const normalized = zones.map((zone) => clamp01(zone));
+    for (let i = 1; i < normalized.length; i++) {
+        if (normalized[i] <= normalized[i - 1]) return [];
+    }
+    return normalized;
+}
+
+function mapProgressToFramePosition(progress: number, totalFrames: number, zones: number[]): number {
+    const last = Math.max(0, totalFrames - 1);
+    if (zones.length !== totalFrames || totalFrames < 2) return clamp01(progress) * last;
+    const p = clamp01(progress);
+    if (p <= zones[0]) return 0;
+    if (p >= zones[zones.length - 1]) return last;
+    for (let i = 0; i < zones.length - 1; i++) {
+        if (p <= zones[i + 1]) {
+            const span = zones[i + 1] - zones[i];
+            return i + (p - zones[i]) / span;
+        }
+    }
+    return last;
+}
+
+function applyDeadzone(progress: number, deadzone: number): number {
+    const offset = progress - 0.5;
+    if (Math.abs(offset) <= deadzone) return 0.5;
+    return clamp01(0.5 + Math.sign(offset) * (Math.abs(offset) - deadzone) / (1 - 2 * deadzone));
 }
 
 function parseHexRgb(hex: string): [number, number, number] | null {
@@ -144,6 +180,9 @@ function parseConfig(options: FXOptions): ResolvedConfig {
         trackTarget,
         sensitivity: clamp(resolveNumber(options.sensitivity, 1.0), 0.1, 4.0),
         damping: clamp(resolveNumber(options.damping, 10), 1, 40),
+        deadzone: clamp(resolveNumber(options.deadzone, 0), 0, 0.45),
+        zones: resolveZones(options.zones),
+        touchFallback: resolveString(options.touchFallback, 'track') === 'idle' ? 'idle' : 'track',
         idlePosition: clamp01(resolveNumber(options.idlePosition, 0.5)),
         idleTimeout: Math.max(0, resolveNumber(options.idleTimeout, 0)),
         returnToIdle: resolveBoolean(options.returnToIdle, true),
@@ -331,6 +370,10 @@ export const motionScrubEffect: FXPlugin = {
             typeof window !== 'undefined' && typeof window.matchMedia === 'function'
                 ? window.matchMedia('(prefers-reduced-motion: reduce)')
                 : null;
+        const coarsePointerQuery =
+            typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                ? window.matchMedia('(pointer: coarse)')
+                : null;
         let isReducedMotion = cfg.respectReducedMotion && (reducedMotionQuery?.matches ?? false);
 
         let curProgress = cfg.idlePosition;
@@ -506,7 +549,7 @@ export const motionScrubEffect: FXPlugin = {
                 }
                 requestVideoSeek(p);
                 const total = cfg.frameCount;
-                const frameIdx = Math.round(p * (total - 1));
+                const frameIdx = Math.round(mapProgressToFramePosition(p, total, cfg.zones));
                 if (force || frameIdx !== lastDrawnFrame) {
                     lastDrawnFrame = frameIdx;
                     emitProgress(p, frameIdx, total);
@@ -583,7 +626,7 @@ export const motionScrubEffect: FXPlugin = {
                 }
 
                 const total = Math.max(1, Math.min(cfg.frameCount, cachedFrames.length));
-                const fPos = p * (total - 1);
+                const fPos = mapProgressToFramePosition(p, total, cfg.zones);
                 const i0 = Math.floor(fPos);
                 const i1 = Math.min(total - 1, i0 + 1);
                 const frac = fPos - i0;
@@ -624,7 +667,7 @@ export const motionScrubEffect: FXPlugin = {
                 const cellW = sw / cfg.cols;
                 const cellH = sh / cfg.rows;
                 const total = Math.max(1, Math.min(cfg.frameCount, cfg.cols * cfg.rows));
-                const nearestIdx = Math.round(p * (total - 1));
+                const nearestIdx = Math.round(mapProgressToFramePosition(p, total, cfg.zones));
                 if (!force && nearestIdx === lastDrawnFrame) return;
                 const col = nearestIdx % cfg.cols;
                 const row = Math.floor(nearestIdx / cfg.cols);
@@ -639,7 +682,7 @@ export const motionScrubEffect: FXPlugin = {
 
             const total = cachedFrames.length;
             if (total > 0) {
-                const frameIdx = Math.round(p * (total - 1));
+                const frameIdx = Math.round(mapProgressToFramePosition(p, total, cfg.zones));
                 if (!force && frameIdx === lastDrawnFrame) return;
                 const frame = findNearestFrame(frameIdx);
                 if (frame) {
@@ -976,6 +1019,7 @@ export const motionScrubEffect: FXPlugin = {
 
         const onPointerMove = (e: PointerEvent) => {
             if (isPaused || isReducedMotion || cfg.trigger === 'scroll') return;
+            if (cfg.touchFallback === 'idle' && (e.pointerType === 'touch' || coarsePointerQuery?.matches)) return;
 
             const rect = el.getBoundingClientRect();
             if (cfg.trackTarget === 'element') {
@@ -992,6 +1036,11 @@ export const motionScrubEffect: FXPlugin = {
                 const halfSpanY = Math.max(180, vh * 0.36);
                 cursorX = clamp01(0.5 + (e.clientX - cx) / (halfSpanX * 2));
                 cursorY = clamp01(0.5 + (e.clientY - cy) / (halfSpanY * 2));
+            }
+
+            if (cfg.deadzone > 0) {
+                cursorX = applyDeadzone(cursorX, cfg.deadzone);
+                cursorY = applyDeadzone(cursorY, cfg.deadzone);
             }
 
             targetProgress = computeTargetFromInputs();
