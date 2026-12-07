@@ -1,4 +1,5 @@
 import type { FXOptions, FXPlugin } from '../../core/types';
+import { pendulumWipeEffect } from './pendulumWipe';
 
 type PendulumAnchor = NonNullable<FXOptions['anchor']>;
 
@@ -69,10 +70,33 @@ function parseConfig(options: FXOptions): PendulumConfig {
     };
 }
 
-/** A damped, event-driven physical pendulum for any DOM element. */
+function shouldUseWipePendulum(el: HTMLElement, options: FXOptions): boolean {
+    if (
+        options.slides !== undefined ||
+        options.badge !== undefined ||
+        options.badgeImage !== undefined ||
+        options.ropeLength !== undefined ||
+        options.autoSwing !== undefined ||
+        options.cycleOnSwing !== undefined ||
+        options.clipBoth !== undefined ||
+        options.onSlideChange !== undefined
+    ) {
+        return true;
+    }
+    return Boolean(
+        el.querySelector(
+            '[data-flux-pair], [data-pair], template[data-pair], [data-flux-q], [data-flux-a]'
+        )
+    );
+}
+
+/** A damped, event-driven physical pendulum for any DOM element (or Q&A wipe when slides/badge are configured). */
 export const pendulumEffect: FXPlugin = {
     name: 'pendulum',
     mount(el, initialOptions) {
+        if (shouldUseWipePendulum(el, initialOptions)) {
+            return pendulumWipeEffect.mount(el, initialOptions);
+        }
         let config = parseConfig(initialOptions);
         const reducedMotionQuery =
             typeof window !== 'undefined' && typeof window.matchMedia === 'function'

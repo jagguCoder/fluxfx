@@ -58,6 +58,27 @@ function clamp(v: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, v));
 }
 
+function smoothstep01(t: number): number {
+    const x = clamp01(t);
+    return x * x * (3 - 2 * x);
+}
+
+function stepCriticallyDampedSpring(
+    cur: number,
+    vel: number,
+    target: number,
+    damping: number,
+    dt: number
+): [number, number] {
+    const omega = Math.max(1, damping * 1.15);
+    const diff = cur - target;
+    const exp = Math.exp(-omega * dt);
+    const temp = (vel + omega * diff) * dt;
+    const nextVel = (vel - omega * temp) * exp;
+    const nextPos = target + (diff + temp) * exp;
+    return [nextPos, nextVel];
+}
+
 function resolveNumber(val: unknown, fallback: number): number {
     return typeof val === 'number' && !Number.isNaN(val) ? val : fallback;
 }
@@ -377,10 +398,13 @@ export const motionScrubEffect: FXPlugin = {
         let isReducedMotion = cfg.respectReducedMotion && (reducedMotionQuery?.matches ?? false);
 
         let curProgress = cfg.idlePosition;
+        let velProgress = 0;
         let targetProgress = cfg.idlePosition;
         let curX = cfg.idlePosition;
+        let velX = 0;
         let targetX = cfg.idlePosition;
         let curY = cfg.idlePosition;
+        let velY = 0;
         let targetY = cfg.idlePosition;
         let cursorX = 0.5;
         let cursorY = 0.5;
@@ -405,6 +429,90 @@ export const motionScrubEffect: FXPlugin = {
 
         let canvasWidth = 0;
         let canvasHeight = 0;
+        let canvasSizeDirty = true;
+        let rowBufA: HTMLCanvasElement | null = null;
+        let rowCtxA: CanvasRenderingContext2D | null = null;
+        let rowBufB: HTMLCanvasElement | null = null;
+        let rowCtxB: CanvasRenderingContext2D | null = null;
+        let compBuf: HTMLCanvasElement | null = null;
+        let compCtx: CanvasRenderingContext2D | null = null;
+
+        const syncScratchSize = (w: number, h: number) => {
+            const ensure = (
+                buf: HTMLCanvasElement | null,
+                c: CanvasRenderingContext2D | null
+            ): [HTMLCanvasElement, CanvasRenderingContext2D | null] => {
+                const nb = buf || document.createElement('canvas');
+                if (nb.width !== w || nb.height !== h) {
+                    nb.width = w;
+                    nb.height = h;
+                }
+                const nc = c || nb.getContext('2d', { alpha: true }) || nb.getContext('2d');
+                return [nb, nc];
+            };
+            [rowBufA, rowCtxA] = ensure(rowBufA, rowCtxA);
+            [rowBufB, rowCtxB] = ensure(rowBufB, rowCtxB);
+            [compBuf, compCtx] = ensure(compBuf, compCtx);
+        };
+
+        const drawPitchWarped = (
+            targetCtx: CanvasRenderingContext2D,
+            src: CanvasImageSource,
+            sw: number,
+            sh: number,
+            pitchNorm: number,
+            pitchStrength: number,
+            yawNorm: number
+        ) => {
+            if (sw <= 0 || sh <= 0 || canvasWidth <= 0 || canvasHeight <= 0) return;
+            const p = pitchNorm * clamp(pitchStrength, 0, 1.5);
+            if (Math.abs(p) < 0.002) {
+                targetCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+                drawFitted(targetCtx, src, sw, sh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+                return;
+            }
+
+            const baseScale =
+                cfg.fit === 'cover'
+                    ? Math.max(canvasWidth / sw, canvasHeight / sh)
+                    : Math.min(canvasWidth / sw, canvasHeight / sh);
+            const pivotY = 0.42;
+            const maxSpan = Math.max(pivotY, 1 - pivotY);
+            const minZ = Math.max(0.8, 1 - Math.abs(p) * 0.18 * maxSpan);
+            const overscan = cfg.fit === 'cover' ? (1 / minZ) * (1 + Math.abs(p) * 0.075) : 1;
+
+            const dw = sw * baseScale * overscan;
+            const dh = sh * baseScale * overscan;
+            const panY = -p * 0.026 * canvasHeight;
+            const panX = cfg.fit === 'cover' ? -(yawNorm * 2 - 1) * 0.01 * canvasWidth * Math.abs(p) : 0;
+
+            let baseDy = (canvasHeight - dh) * 0.5 + panY;
+            if (cfg.position === 'top') baseDy = Math.min(0, panY);
+            else if (cfg.position === 'bottom') baseDy = Math.max(canvasHeight - dh, canvasHeight - dh + panY);
+
+            const STRIPS = 24;
+            targetCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+            targetCtx.globalAlpha = 1;
+
+            const warpY = (t: number) => {
+                const u = t - pivotY;
+                return t + p * 0.045 * (u * u - 0.14);
+            };
+
+            for (let i = 0; i < STRIPS; i++) {
+                const t0 = i / STRIPS;
+                const t1 = (i + 1) / STRIPS;
+                const tm = (t0 + t1) * 0.5;
+                const u = tm - pivotY;
+                const z = clamp(1 + p * u * 0.18, 0.8, 1.22);
+                const stripW = dw * z;
+                const stripX = (canvasWidth - stripW) * 0.5 + panX;
+                const y0 = baseDy + warpY(t0) * dh;
+                const y1 = baseDy + warpY(t1) * dh;
+                const stripH = Math.max(1, y1 - y0 + 0.75);
+                targetCtx.drawImage(src, 0, t0 * sh, sw, sh / STRIPS, stripX, y0, stripW, stripH);
+            }
+        };
 
         const clearIdleTimer = () => {
             if (idleTimer !== null) {
@@ -444,7 +552,9 @@ export const motionScrubEffect: FXPlugin = {
             lastDrawnFrame = -1;
         };
 
-        const syncCanvasSize = () => {
+        const syncCanvasSize = (force = false) => {
+            if (!force && !canvasSizeDirty) return;
+            canvasSizeDirty = false;
             const rect = el.getBoundingClientRect();
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const w = Math.max(1, Math.round(rect.width * dpr));
@@ -530,7 +640,7 @@ export const motionScrubEffect: FXPlugin = {
                 ready: mediaReady,
                 mode: activeMode,
             };
-            cfg.onProgress?.(detail);
+            (cfg.onProgress as ((d: typeof detail) => void) | undefined)?.(detail);
             el.dispatchEvent(
                 new CustomEvent('fluxfx:scrub', {
                     bubbles: true,
@@ -572,8 +682,8 @@ export const motionScrubEffect: FXPlugin = {
                     const r0 = Math.floor(fy);
                     const c1 = Math.min(cfg.cols - 1, c0 + 1);
                     const r1 = Math.min(cfg.rows - 1, r0 + 1);
-                    const tx = fx - c0;
-                    const ty = fy - r0;
+                    const tx = smoothstep01(fx - c0);
+                    const ty = smoothstep01(fy - r0);
 
                     const nearestIdx = Math.round(fy) * cfg.cols + Math.round(fx);
                     const baseFrame = cachedFrames[nearestIdx] ?? findNearestFrame(nearestIdx);
@@ -582,40 +692,48 @@ export const motionScrubEffect: FXPlugin = {
                     const fw = 'width' in baseFrame ? baseFrame.width : 0;
                     const fh = 'height' in baseFrame ? baseFrame.height : 0;
 
-                    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                    ctx.save();
-                    // Continuous 60fps micro-follow anchored cleanly to bottom edge (prevents bottom gap or ghosting)
-                    const shiftX = (curX - 0.5) * canvasWidth * 0.018;
-                    const scaleFollow = 1.032 + Math.abs(curX - 0.5) * 0.012;
-                    ctx.translate(canvasWidth * 0.5 + shiftX, canvasHeight);
-                    ctx.rotate((curX - 0.5) * 0.022);
-                    ctx.scale(scaleFollow, scaleFollow);
-                    ctx.translate(-canvasWidth * 0.5, -canvasHeight);
+                    const rawPitch = clamp((curY - 0.5) * 2, -1, 1);
+                    const pitchNorm = Math.tanh(rawPitch * 1.4) / Math.tanh(1.4);
+                    const pitchBridge = 0.36;
 
-                    if (!cfg.crossfade) {
-                        ctx.globalAlpha = 1;
-                        drawFitted(ctx, baseFrame, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+                    if (!cfg.crossfade || (tx <= 0.015 && ty <= 0.015)) {
+                        drawPitchWarped(ctx, baseFrame, fw, fh, pitchNorm, pitchBridge, curX);
                     } else {
+                        syncScratchSize(canvasWidth, canvasHeight);
+                        if (!rowBufA || !rowCtxA || !rowBufB || !rowCtxB || !compBuf || !compCtx) return;
+
                         const f00 = cachedFrames[r0 * cfg.cols + c0] ?? baseFrame;
                         const f10 = cachedFrames[r0 * cfg.cols + c1] ?? baseFrame;
                         const f01 = cachedFrames[r1 * cfg.cols + c0] ?? baseFrame;
                         const f11 = cachedFrames[r1 * cfg.cols + c1] ?? baseFrame;
-                        ctx.globalAlpha = 1;
-                        drawFitted(ctx, f00, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
-                        if (c1 !== c0 && tx > 0.01) {
-                            ctx.globalAlpha = tx;
-                            drawFitted(ctx, f10, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+
+                        const drawPair = (tc: CanvasRenderingContext2D, a: CachedFrame, b: CachedFrame, f: number) => {
+                            tc.clearRect(0, 0, canvasWidth, canvasHeight);
+                            tc.globalAlpha = 1;
+                            drawFitted(tc, a, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+                            if (b !== a && f > 0.015) {
+                                tc.globalAlpha = f;
+                                drawFitted(tc, b, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+                                tc.globalAlpha = 1;
+                            }
+                        };
+
+                        drawPair(rowCtxA, f00, f10, tx);
+                        if (r1 !== r0 && ty > 0.015) {
+                            drawPair(rowCtxB, f01, f11, tx);
+                            compCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+                            compCtx.globalAlpha = 1;
+                            compCtx.drawImage(rowBufA, 0, 0);
+                            compCtx.globalAlpha = ty;
+                            compCtx.drawImage(rowBufB, 0, 0);
+                            compCtx.globalAlpha = 1;
+                        } else {
+                            compCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+                            compCtx.globalAlpha = 1;
+                            compCtx.drawImage(rowBufA, 0, 0);
                         }
-                        if (r1 !== r0 && ty > 0.01) {
-                            ctx.globalAlpha = ty;
-                            drawFitted(ctx, f01, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
-                        }
-                        if (c1 !== c0 && r1 !== r0 && tx > 0.01 && ty > 0.01) {
-                            ctx.globalAlpha = tx * ty;
-                            drawFitted(ctx, f11, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
-                        }
+                        drawPitchWarped(ctx, compBuf, canvasWidth, canvasHeight, pitchNorm, pitchBridge, curX);
                     }
-                    ctx.restore();
 
                     const total = cfg.cols * cfg.rows;
                     if (force || nearestIdx !== lastDrawnFrame) {
@@ -683,15 +801,24 @@ export const motionScrubEffect: FXPlugin = {
             const total = cachedFrames.length;
             if (total > 0) {
                 const frameIdx = Math.round(mapProgressToFramePosition(p, total, cfg.zones));
-                if (!force && frameIdx === lastDrawnFrame) return;
+                const usePitch = cfg.axis === 'xy';
+                if (!usePitch && !force && frameIdx === lastDrawnFrame) return;
                 const frame = findNearestFrame(frameIdx);
                 if (frame) {
-                    lastDrawnFrame = frameIdx;
                     const fw = 'width' in frame ? frame.width : 0;
                     const fh = 'height' in frame ? frame.height : 0;
-                    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                    drawFitted(ctx, frame, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
-                    emitProgress(p, frameIdx, total);
+                    if (usePitch) {
+                        const rawPitch = clamp((curY - 0.5) * 2, -1, 1);
+                        const pitchNorm = Math.tanh(rawPitch * 1.4) / Math.tanh(1.4);
+                        drawPitchWarped(ctx, frame, fw, fh, pitchNorm, 0.9, curX);
+                    } else {
+                        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+                        drawFitted(ctx, frame, fw, fh, canvasWidth, canvasHeight, cfg.fit, cfg.position);
+                    }
+                    if (force || frameIdx !== lastDrawnFrame) {
+                        lastDrawnFrame = frameIdx;
+                        emitProgress(p, frameIdx, total);
+                    }
                     return;
                 }
             }
@@ -1067,7 +1194,8 @@ export const motionScrubEffect: FXPlugin = {
         };
 
         const onResize = () => {
-            syncCanvasSize();
+            canvasSizeDirty = true;
+            syncCanvasSize(true);
             renderProgress(curProgress, true);
         };
 
@@ -1078,10 +1206,13 @@ export const motionScrubEffect: FXPlugin = {
             if (isReducedMotion) {
                 clearIdleTimer();
                 curProgress = cfg.idlePosition;
+                velProgress = 0;
                 targetProgress = cfg.idlePosition;
                 curX = cfg.idlePosition;
+                velX = 0;
                 targetX = cfg.idlePosition;
                 curY = cfg.idlePosition;
+                velY = 0;
                 targetY = cfg.idlePosition;
                 isDirty = false;
                 renderProgress(curProgress, true);
@@ -1120,19 +1251,25 @@ export const motionScrubEffect: FXPlugin = {
             update(time, delta) {
                 if (!isDirty || isPaused || isReducedMotion) return;
 
-                const ease = 1 - Math.exp(-cfg.damping * delta);
-                curProgress += (targetProgress - curProgress) * ease;
-                curX += (targetX - curX) * ease;
-                curY += (targetY - curY) * ease;
+                const dt = clamp(delta, 0.001, 0.05);
+                [curProgress, velProgress] = stepCriticallyDampedSpring(curProgress, velProgress, targetProgress, cfg.damping, dt);
+                [curX, velX] = stepCriticallyDampedSpring(curX, velX, targetX, cfg.damping, dt);
+                [curY, velY] = stepCriticallyDampedSpring(curY, velY, targetY, cfg.damping * 0.85, dt);
 
                 if (
-                    Math.abs(targetProgress - curProgress) < 0.0008 &&
-                    Math.abs(targetX - curX) < 0.0008 &&
-                    Math.abs(targetY - curY) < 0.0008
+                    Math.abs(targetProgress - curProgress) < 0.0005 &&
+                    Math.abs(targetX - curX) < 0.0005 &&
+                    Math.abs(targetY - curY) < 0.0005 &&
+                    Math.abs(velProgress) < 0.002 &&
+                    Math.abs(velX) < 0.002 &&
+                    Math.abs(velY) < 0.002
                 ) {
                     curProgress = targetProgress;
                     curX = targetX;
                     curY = targetY;
+                    velProgress = 0;
+                    velX = 0;
+                    velY = 0;
                     isDirty = false;
                 }
 
@@ -1227,6 +1364,12 @@ export const motionScrubEffect: FXPlugin = {
                 videoEl.load();
                 videoEl.remove();
                 canvas.remove();
+                rowBufA = null;
+                rowCtxA = null;
+                rowBufB = null;
+                rowCtxB = null;
+                compBuf = null;
+                compCtx = null;
                 el.style.position = origPosition;
                 el.style.overflow = origOverflow;
             },

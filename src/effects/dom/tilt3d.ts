@@ -1,4 +1,4 @@
-import type { FXPlugin } from '../../core/types';
+import type { FXOptions, FXPlugin } from '../../core/types';
 
 interface CachedRect {
     left: number;
@@ -10,10 +10,10 @@ interface CachedRect {
 export const tilt3dEffect: FXPlugin = {
     name: 'tilt-3d',
     mount(el, options) {
-        const maxTilt = typeof options.maxTilt === 'number' ? options.maxTilt : 12;
-        const scale = typeof options.scale === 'number' ? options.scale : 1.03;
-        const perspective = typeof options.perspective === 'number' ? options.perspective : 900;
-        const enableGlare = options.glare !== false;
+        let maxTilt = typeof options.maxTilt === 'number' ? options.maxTilt : 12;
+        let scale = typeof options.scale === 'number' ? options.scale : 1.03;
+        let perspective = typeof options.perspective === 'number' ? options.perspective : 900;
+        let enableGlare = options.glare !== false;
         const respectReducedMotion = options.respectReducedMotion ?? true;
 
         const origTransform = el.style.transform;
@@ -171,7 +171,11 @@ export const tilt3dEffect: FXPlugin = {
                 curScale += (targetScale - curScale) * ease;
 
                 if (glareEl) {
-                    glareEl.style.background = `radial-gradient(circle at ${mouseX.toFixed(1)}% ${mouseY.toFixed(1)}%, rgba(255,255,255,0.22), transparent 60%)`;
+                    const glareColor =
+                        typeof options.glareColor === 'string' && options.glareColor.trim()
+                            ? options.glareColor.trim()
+                            : 'var(--flux-glare-color, rgba(255,255,255,0.22))';
+                    glareEl.style.background = `radial-gradient(circle at ${mouseX.toFixed(1)}% ${mouseY.toFixed(1)}%, ${glareColor}, transparent 60%)`;
                 }
 
                 if (
@@ -191,6 +195,37 @@ export const tilt3dEffect: FXPlugin = {
                 }
 
                 el.style.transform = `perspective(${perspective}px) rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg) scale3d(${curScale.toFixed(3)}, ${curScale.toFixed(3)}, 1)`;
+            },
+            setOptions(next: FXOptions) {
+                if (typeof next.maxTilt === 'number') maxTilt = next.maxTilt;
+                if (typeof next.scale === 'number') scale = next.scale;
+                if (typeof next.perspective === 'number') perspective = next.perspective;
+                if (typeof next.glareColor === 'string') options.glareColor = next.glareColor;
+                if (typeof next.glare === 'boolean') {
+                    enableGlare = next.glare;
+                    if (!enableGlare && glareEl) {
+                        glareEl.remove();
+                        glareEl = null;
+                    } else if (enableGlare && !glareEl) {
+                        if (getComputedStyle(el).position === 'static') {
+                            el.style.position = 'relative';
+                        }
+                        el.style.overflow = 'hidden';
+                        glareEl = document.createElement('div');
+                        Object.assign(glareEl.style, {
+                            position: 'absolute',
+                            inset: '0',
+                            pointerEvents: 'none',
+                            borderRadius: 'inherit',
+                            opacity: '0',
+                            transition: 'opacity 0.25s ease',
+                            zIndex: '2',
+                        });
+                        el.appendChild(glareEl);
+                    }
+                }
+                isDirty = true;
+                wake?.();
             },
             isIdle() {
                 return !isDirty || isPaused || isReducedMotion;

@@ -61,8 +61,10 @@ export const scrollPathEffect: FXPlugin = {
 
         const targetPath = el.querySelector<SVGGeometryElement>(cfg.pathSelector);
         const svgEl = targetPath?.ownerSVGElement ?? null;
+        const followers = Array.from(el.querySelectorAll<SVGGraphicsElement>('[data-fx-follower]'));
         const waypoints = Array.from(el.querySelectorAll<HTMLElement>('[data-fx-waypoint]'));
 
+        const origFollowerTransforms = followers.map((f) => f.getAttribute('transform'));
         const origDashArray = targetPath ? targetPath.style.strokeDasharray : '';
         const origDashOffset = targetPath ? targetPath.style.strokeDashoffset : '';
         const origMaskAttr = targetPath ? targetPath.getAttribute('mask') : null;
@@ -133,6 +135,10 @@ export const scrollPathEffect: FXPlugin = {
         };
 
         setupPath();
+        const customStroke = initialOptions.strokeColor || initialOptions.color;
+        if (targetPath && typeof customStroke === 'string' && customStroke.trim()) {
+            targetPath.style.stroke = customStroke.trim();
+        }
 
         const reachedMap = new WeakMap<HTMLElement, boolean>();
         let curProgress = 0;
@@ -176,6 +182,21 @@ export const scrollPathEffect: FXPlugin = {
                     revealPath.style.strokeDashoffset = offset.toFixed(2);
                 } else {
                     targetPath.style.strokeDashoffset = offset.toFixed(2);
+                }
+
+                if (followers.length > 0 && typeof targetPath.getPointAtLength === 'function') {
+                    const dist = pathLength * clamped;
+                    const pt = targetPath.getPointAtLength(dist);
+                    const delta = Math.min(4, pathLength * 0.01);
+                    const pPrev = targetPath.getPointAtLength(Math.max(0, dist - delta));
+                    const pNext = targetPath.getPointAtLength(Math.min(pathLength, dist + delta));
+                    const angleDeg = (Math.atan2(pNext.y - pPrev.y, pNext.x - pPrev.x) * 180) / Math.PI;
+                    for (const follower of followers) {
+                        const rotateAlong = follower.getAttribute('data-fx-rotate') !== 'false';
+                        const offsetDeg = Number(follower.getAttribute('data-fx-rotate-offset') ?? '0') || 0;
+                        const rot = rotateAlong ? ` rotate(${(angleDeg + offsetDeg).toFixed(2)})` : '';
+                        follower.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})${rot}`);
+                    }
                 }
             }
 
@@ -324,6 +345,11 @@ export const scrollPathEffect: FXPlugin = {
                 }
                 createdMask?.remove();
                 createdDefs?.remove();
+                for (let i = 0; i < followers.length; i++) {
+                    const orig = origFollowerTransforms[i];
+                    if (orig !== null) followers[i].setAttribute('transform', orig);
+                    else followers[i].removeAttribute('transform');
+                }
                 for (const wp of waypoints) {
                     wp.removeAttribute('data-fx-reached');
                 }

@@ -7,6 +7,8 @@ import { aetheriaEffect } from './effects/webgl/aetheria';
 import { prism3dEffect } from './effects/webgl/prism3d';
 import { brushRevealEffect } from './effects/webgl/brushReveal';
 import { spotlightEffect } from './effects/webgl/spotlight';
+import { patternEffects } from './effects/webgl/patterns';
+import { feedbackEffects } from './effects/webgl/feedback';
 import { tilt3dEffect } from './effects/dom/tilt3d';
 import { pendulumEffect } from './effects/dom/pendulum';
 import { magneticEffect } from './effects/dom/magnetic';
@@ -15,6 +17,10 @@ import { motionScrubEffect } from './effects/dom/motionScrub';
 import { gazeAvatarEffect } from './effects/dom/gazeAvatar';
 import { scrollPathEffect } from './effects/dom/scrollPath';
 import { cardStackEffect } from './effects/dom/cardStack';
+import { cardRevealEffect } from './effects/dom/cardReveal';
+import { typewriterEffect, countUpEffect } from './effects/dom/text';
+import { cursorTrailEffect } from './effects/dom/pointer';
+import { flipCardEffect } from './effects/dom/ui';
 import { compileScene, mountScene } from './core/scene';
 
 engine
@@ -33,7 +39,15 @@ engine
     .register(motionScrubEffect)
     .register(gazeAvatarEffect)
     .register(scrollPathEffect)
-    .register(cardStackEffect);
+    .register(cardStackEffect)
+    .register(cardRevealEffect)
+    .register(typewriterEffect)
+    .register(countUpEffect)
+    .register(cursorTrailEffect)
+    .register(flipCardEffect);
+
+patternEffects.forEach((fx) => engine.register(fx));
+feedbackEffects.forEach((fx) => engine.register(fx));
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
@@ -44,7 +58,13 @@ export { WebGLQuad } from './core/webGLQuad';
 export { createWebGLEffect } from './effects/webgl/factory';
 export type { WebGLEffectConfig } from './effects/webgl/factory';
 export type {
+    BrushRevealOptions,
+    CardRevealOptions,
+    CardStackOptions,
+    DeviceOptions,
+    DevicePreset,
     DeviceTarget,
+    DeviceTargetList,
     FXPlugin,
     FXInstance,
     FXOptions,
@@ -52,8 +72,12 @@ export type {
     ImagePosition,
     LayerMode,
     PendulumAnchor,
+    PendulumBadgeConfig,
+    PendulumOptions,
+    PendulumSlide,
     MotionScrubAxis,
     MotionScrubMode,
+    MotionScrubProgressDetail,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
     GazeAvatarTouchFallback,

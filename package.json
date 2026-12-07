@@ -2,7 +2,7 @@
     "name": "@votax572002/fluxfx",
     "version": "0.1.7",
     "homepage": "https://fluxfx.votax.website",
-    "description": "TypeScript animation library with 8 WebGL2 shader effects and 7 DOM motion effects for HTML, React, Next.js, and Astro.",
+    "description": "TypeScript animation library with 12 WebGL2 shader effects and 13 DOM motion effects for HTML, JavaScript, React, Next.js, and Astro.",
     "type": "module",
     "sideEffects": false,
     "files": [
@@ -21,7 +21,18 @@
             "types": "./dist/react.d.ts",
             "import": "./dist/react.js",
             "require": "./dist/react.cjs"
-        }
+        },
+        "./elements": {
+            "types": "./dist/elements.d.ts",
+            "import": "./dist/elements.js",
+            "require": "./dist/elements.cjs"
+        },
+        "./astro": {
+            "types": "./dist/astro.d.ts",
+            "import": "./dist/astro.js",
+            "require": "./dist/astro.cjs"
+        },
+        "./cdn": "./dist/fluxfx.min.js"
     },
     "peerDependencies": {
         "react": ">=18.0.0"
@@ -34,6 +45,7 @@
     "scripts": {
         "dev": "vite",
         "build": "tsup",
+        "typecheck": "tsc --noEmit",
         "prepublishOnly": "npm run build"
     },
     "devDependencies": {

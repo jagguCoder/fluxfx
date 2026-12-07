@@ -18,6 +18,8 @@ export interface WebGLEffectConfig {
     vertexShader?: string;
     feedbackShader?: string;
     feedbackFloat?: boolean;
+    /** Opt-in scroll tracking for effects that animate with page scroll (default: false) */
+    trackScrollByDefault?: boolean;
     defaultColors: [string, string, string];
     resolveUniforms?: (options: FXOptions) => Record<string, UniformValue>;
     resolveTextures?: (options: FXOptions) => Record<string, string>;
@@ -159,7 +161,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                 lightColors: options.lightColors,
                 darkColors: options.darkColors,
                 scrollColors: options.scrollColors,
-                trackScroll: options.trackScroll,
+                trackScroll: options.trackScroll ?? config.trackScrollByDefault,
                 layer: options.layer,
                 preserveBg: options.preserveBg,
                 adaptToSurface: options.adaptToSurface,
@@ -189,7 +191,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                         lightColors: next.lightColors,
                         darkColors: next.darkColors,
                         scrollColors: next.scrollColors,
-                        trackScroll: next.trackScroll,
+                        trackScroll: next.trackScroll ?? config.trackScrollByDefault,
                         layer: next.layer,
                         preserveBg: next.preserveBg,
                         adaptToSurface: next.adaptToSurface,

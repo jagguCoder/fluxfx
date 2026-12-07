@@ -19,6 +19,10 @@ export type PendulumAnchor =
 
 export type DeviceTarget = 'all' | 'desktop' | 'mobile' | 'tablet';
 
+export type DevicePreset = DeviceTarget;
+
+export type DeviceTargetList = DevicePreset | Array<Exclude<DevicePreset, 'all'>>;
+
 export type ImageFitMode = 'cover' | 'contain';
 
 export type ImagePosition = 'center' | 'top' | 'bottom';
@@ -39,6 +43,13 @@ export type UniformValue =
     | [number, number, number]
     | [number, number, number, number]
     | Float32Array;
+
+export interface DeviceOptions {
+    /** Target device classes: 'all' | 'desktop' | 'tablet' | 'mobile' or comma/array combo (default: 'all') */
+    devices?: DeviceTargetList | string;
+    /** Optional custom CSS media query string (e.g. '(min-width: 900px) and (pointer: fine)') */
+    media?: string;
+}
 
 export interface PerformanceOptions {
     /** Enable adaptive DPR scaling when FPS drops (default: true) */
@@ -93,7 +104,121 @@ export type TickCallback = (timeSec: number, deltaSec: number, now: number) => v
 
 
 
-export interface FXOptions extends PerformanceOptions {
+export interface PendulumSlide {
+    q?: string;
+    a?: string;
+    qNode?: Node;
+    aNode?: Node;
+    qClass?: string;
+    aClass?: string;
+    qBg?: string;
+    aBg?: string;
+    qColor?: string;
+    aColor?: string;
+}
+
+export interface PendulumBadgeConfig {
+    text?: string;
+    src?: string;
+    alt?: string;
+    className?: string;
+}
+
+export interface PendulumOptions {
+    slides?: Iterable<PendulumSlide>;
+    badge?: string | PendulumBadgeConfig;
+    badgeImage?: string;
+    badgeAlt?: string;
+    badgeSize?: number;
+    ropeWidth?: number;
+    ropeColor?: string;
+    pivotX?: number;
+    pivotY?: number;
+    ropeLength?: number;
+    gravity?: number;
+    damping?: number;
+    autoSwing?: boolean;
+    draggable?: boolean;
+    cycleOnSwing?: boolean;
+    clipBoth?: boolean;
+    allowHtml?: boolean;
+    onSlideChange?: (slide: PendulumSlide, index: number, side: 'base' | 'reveal') => void;
+}
+
+export interface CardStackOptions {
+    /** Sticky top offset in px (default: 72 / stickyTop alias) */
+    topOffset?: number;
+    /** Stepped vertical peek per covered card in px (default: 14 / offsetStep alias) */
+    peekOffset?: number;
+    /** Scale reduction per depth level */
+    scaleStep?: number;
+    /** Minimum scale floor for deeply covered cards (default: 0.86) */
+    minScale?: number;
+    /** Subtle brightness dimming step per depth level */
+    dimStep?: number;
+    /** Smoothly damp depth transitions on scroll */
+    smooth?: boolean;
+    /** Optional CSS selector for an external nav bar */
+    nav?: string;
+    /** Hide nav before entering and after exiting the card stack section */
+    autoHideNav?: boolean;
+    /** Callback fired when the topmost locked card changes */
+    onActiveChange?: (index: number, card: HTMLElement) => void;
+}
+
+export interface CardRevealOptions {
+    /** Reveal spring speed multiplier (default: 1.0) */
+    speed?: number;
+    /** Subtle zoom scale for optional [data-fx-reveal-media] on reveal (default: 1.05) */
+    mediaScale?: number;
+    /** Fade hidden CTA block opacity during slide (default: true) */
+    fadeHidden?: boolean;
+    /** Interaction mode: 'auto' (hover desktop, tap touch) | 'hover' | 'click' (default: 'auto') */
+    trigger?: 'auto' | 'hover' | 'click';
+}
+
+export interface BrushRevealOptions {
+    /** Reveal interaction mode: 'dissolve' | 'blob' | 'split' */
+    mode?: 'dissolve' | 'blob' | 'split';
+    /** Foreground image URL (or use child <img data-fx-top>) */
+    topSrc?: string;
+    /** Underlying revealed image URL (or use child <img data-fx-bottom>) */
+    bottomSrc?: string;
+    /** Normalized brush radius */
+    radius?: number;
+    /** Trail healing speed */
+    heal?: number;
+    /** Organic speckle/flaking intensity */
+    grain?: number;
+    /** Edge feather softness */
+    softness?: number;
+    /** Subtle pointer parallax shift on layers */
+    parallax?: number;
+    /** Automatic initial brush sweep */
+    autoPeek?: boolean;
+    /** Show hairline seam divider in 'split' mode */
+    divider?: boolean;
+    /** Hex color of the split divider hairline */
+    dividerColor?: string;
+    onReady?: () => void;
+}
+
+export interface MotionScrubProgressDetail {
+    progress: number;
+    progressY?: number;
+    frame: number;
+    totalFrames: number;
+    ready: boolean;
+    mode: string;
+}
+
+export interface FXOptions
+    extends DeviceOptions,
+        PerformanceOptions,
+        PendulumOptions,
+        CardStackOptions,
+        Omit<CardRevealOptions, 'trigger'>,
+        Omit<BrushRevealOptions, 'onReady' | 'parallax' | 'mode'> {
     speed?: number;
     quality?: QualityLevel;
     bgColor?: string;
@@ -109,6 +234,12 @@ export interface FXOptions extends PerformanceOptions {
     color1?: string;
     color2?: string;
     color3?: string;
+    color?: string;
+    strokeColor?: string;
+    glareColor?: string;
+    badgeBg?: string;
+    badgeColor?: string;
+    badgeRadius?: number | string;
     interactive?: boolean;
     maxTilt?: number;
     /** Pendulum pivot position on the target element. */
@@ -162,8 +293,8 @@ export interface FXOptions extends PerformanceOptions {
     cols?: number;
     rows?: number;
     frameCount?: number;
-    mode?: MotionScrubMode;
-    trigger?: MotionScrubTrigger;
+    mode?: MotionScrubMode | 'dissolve' | 'blob' | 'split' | 'dots';
+    trigger?: MotionScrubTrigger | 'auto' | 'hover' | 'click' | 'load' | 'visible';
     axis?: MotionScrubAxis;
     trackTarget?: MotionScrubTrackTarget;
     sensitivity?: number;

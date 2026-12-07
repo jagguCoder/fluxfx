@@ -1,5 +1,6 @@
 import { createWebGLEffect, resolveBgUniforms } from './factory';
-import type { FXOptions } from '../../core/types';
+import type { FXOptions, FXPlugin } from '../../core/types';
+import { brushRevealMultiEffect } from './brushRevealMulti';
 
 const BRUSH_REVEAL_FEEDBACK_FRAGMENT = `#version 300 es
 precision highp float;
@@ -283,7 +284,7 @@ function resolveBooleanFlag(val: unknown, fallback: boolean): number {
     return fallback ? 1.0 : 0.0;
 }
 
-export const brushRevealEffect = createWebGLEffect({
+const brushRevealImageEffect = createWebGLEffect({
     name: 'brush-reveal',
     fragmentShader: BRUSH_REVEAL_DISPLAY_FRAGMENT,
     feedbackShader: BRUSH_REVEAL_FEEDBACK_FRAGMENT,
@@ -313,3 +314,29 @@ export const brushRevealEffect = createWebGLEffect({
         };
     },
 });
+
+function shouldUseMultiBrush(el: HTMLElement, options: FXOptions): boolean {
+    if (
+        options.topSrc !== undefined ||
+        options.bottomSrc !== undefined ||
+        options.mode !== undefined ||
+        options.autoPeek !== undefined ||
+        options.divider !== undefined ||
+        options.dividerColor !== undefined ||
+        options.heal !== undefined ||
+        options.grain !== undefined
+    ) {
+        return true;
+    }
+    return Boolean(el.querySelector('[data-fx-top], [data-fx-bottom]'));
+}
+
+export const brushRevealEffect: FXPlugin = {
+    name: 'brush-reveal',
+    mount(el, options) {
+        if (shouldUseMultiBrush(el, options)) {
+            return brushRevealMultiEffect.mount(el, options);
+        }
+        return brushRevealImageEffect.mount(el, options);
+    },
+};

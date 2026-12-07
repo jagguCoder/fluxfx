@@ -1,8 +1,60 @@
 import type { FluxEngine } from './Engine';
 import type { FXOptions } from './types';
 
-/** The first scene schema intentionally covers three existing effects. */
-export type SceneEffectName = 'aurora' | 'spotlight' | 'scroll-path' | 'pendulum';
+export type SceneEffectName =
+    | 'aurora'
+    | 'liquid-metal'
+    | 'fluid'
+    | 'ink'
+    | 'aetheria'
+    | 'prism-3d'
+    | 'brush-reveal'
+    | 'spotlight'
+    | 'starfield-warp'
+    | 'smoke'
+    | 'fire-embers'
+    | 'warp-trails'
+    | 'tilt-3d'
+    | 'pendulum'
+    | 'magnetic'
+    | 'depth-carousel'
+    | 'motion-scrub'
+    | 'gaze-avatar'
+    | 'scroll-path'
+    | 'card-stack'
+    | 'card-reveal'
+    | 'typewriter'
+    | 'count-up'
+    | 'cursor-trail'
+    | 'flip-card';
+
+const SUPPORTED_SCENE_EFFECTS: ReadonlySet<string> = new Set<SceneEffectName>([
+    'aurora',
+    'liquid-metal',
+    'fluid',
+    'ink',
+    'aetheria',
+    'prism-3d',
+    'brush-reveal',
+    'spotlight',
+    'starfield-warp',
+    'smoke',
+    'fire-embers',
+    'warp-trails',
+    'tilt-3d',
+    'pendulum',
+    'magnetic',
+    'depth-carousel',
+    'motion-scrub',
+    'gaze-avatar',
+    'scroll-path',
+    'card-stack',
+    'card-reveal',
+    'typewriter',
+    'count-up',
+    'cursor-trail',
+    'flip-card',
+]);
 
 export interface SceneEffect {
     id: string;
@@ -33,7 +85,7 @@ export function compileScene(scene: FluxScene): SceneOperation[] {
         if (!entry.id?.trim() || ids.has(entry.id)) {
             throw new TypeError(`[FluxFX] Scene effect at index ${index} needs a unique, non-empty id.`);
         }
-        if (!['aurora', 'spotlight', 'scroll-path', 'pendulum'].includes(entry.effect)) {
+        if (!SUPPORTED_SCENE_EFFECTS.has(entry.effect)) {
             throw new TypeError(`[FluxFX] Unsupported scene effect "${String(entry.effect)}".`);
         }
         if (typeof entry.target !== 'string' || !entry.target.trim()) {

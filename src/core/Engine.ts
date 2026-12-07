@@ -1,7 +1,30 @@
 import { performanceGuard, type ProtectionLabel, type ProtectionTier } from './PerformanceGuard';
 import { Ticker } from './Ticker';
 import { WebGLQuad } from './webGLQuad';
-import type { FXInstance, FXOptions, FXPlugin } from './types';
+import type { DevicePreset, FXInstance, FXOptions, FXPlugin } from './types';
+
+const DEVICE_QUERIES: Record<Exclude<DevicePreset, 'all'>, string> = {
+    mobile: '(max-width: 767px)',
+    tablet: '(min-width: 768px) and (max-width: 1023px)',
+    desktop: '(min-width: 1024px)',
+};
+
+function parseDevicesList(raw: unknown): Set<Exclude<DevicePreset, 'all'>> | 'all' {
+    if (!raw || raw === 'all') return 'all';
+    const parts = Array.isArray(raw)
+        ? raw.map((v) => String(v).trim().toLowerCase())
+        : String(raw)
+              .split(',')
+              .map((s) => s.trim().toLowerCase());
+    if (parts.includes('all')) return 'all';
+    const set = new Set<Exclude<DevicePreset, 'all'>>();
+    for (const p of parts) {
+        if (p === 'mobile' || p === 'tablet' || p === 'desktop') {
+            set.add(p);
+        }
+    }
+    return set.size > 0 ? set : 'all';
+}
 
 interface ActiveEntry {
     el: HTMLElement;
@@ -61,12 +84,36 @@ export class FluxEngine {
 
         if (typeof options.minWidth === 'number' && width < options.minWidth) return false;
         if (typeof options.maxWidth === 'number' && width > options.maxWidth) return false;
+
+        if (typeof window.matchMedia === 'function') {
+            const customMedia = typeof options.media === 'string' ? options.media.trim() : '';
+            if (customMedia) {
+                try {
+                    if (!window.matchMedia(customMedia).matches) return false;
+                } catch {
+                    console.warn(`[FluxFX] Invalid media query "${customMedia}", ignoring.`);
+                }
+            }
+
+            const presetSet = parseDevicesList(options.devices);
+            if (presetSet !== 'all') {
+                let anyMatch = false;
+                presetSet.forEach((preset) => {
+                    if (window.matchMedia(DEVICE_QUERIES[preset]).matches) {
+                        anyMatch = true;
+                    }
+                });
+                if (!anyMatch) return false;
+            }
+        }
         return true;
     }
 
     private hasDeviceConstraints(options: FXOptions): boolean {
         return Boolean(
             (options.device && options.device !== 'all') ||
+                (options.devices && options.devices !== 'all') ||
+                (typeof options.media === 'string' && options.media.trim()) ||
                 options.disableOnMobile ||
                 options.disableOnDesktop ||
                 typeof options.minWidth === 'number' ||
@@ -525,10 +572,46 @@ export class FluxEngine {
             'clamp',
             'invert',
             'returnToIdle',
+            'autoSwing',
+            'draggable',
+            'cycleOnSwing',
+            'clipBoth',
+            'allowHtml',
+            'smooth',
+            'autoHideNav',
+            'fadeHidden',
+            'autoPeek',
+            'divider',
             'once',
             'crossfade',
+            'loop',
+            'scramble',
+            'cursor',
+            'hideOnLeave',
         ]);
-        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames', 'sources']);
+        const stringProps = new Set([
+            'text',
+            'prefix',
+            'suffix',
+            'scrambleChars',
+            'cursorChar',
+            'badge',
+            'selector',
+            'tabSelector',
+            'cardSelector',
+            'navSelector',
+            'color',
+            'bgColor',
+            'strokeColor',
+            'glareColor',
+            'dividerColor',
+            'ropeColor',
+            'badgeBg',
+            'badgeColor',
+            'locale',
+            'separator',
+        ]);
+        const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames', 'sources', 'devices']);
 
         for (const [key, rawVal] of Object.entries(el.dataset)) {
             if (!key.startsWith('fx') || key === 'fx' || rawVal === undefined) continue;
@@ -553,7 +636,7 @@ export class FluxEngine {
                     .split(',')
                     .map((s) => Number(s.trim()))
                     .filter((n) => Number.isFinite(n));
-            } else if (trimmed !== '' && !Number.isNaN(Number(trimmed))) {
+            } else if (!stringProps.has(prop) && trimmed !== '' && !Number.isNaN(Number(trimmed))) {
                 opts[prop] = Number(trimmed);
             } else {
                 opts[prop] = trimmed;

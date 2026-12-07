@@ -24,4 +24,16 @@ export default defineConfig([
             js: "'use client';",
         },
     },
+    {
+        entry: { elements: 'src/elements/index.ts' },
+        format: ['esm', 'cjs'],
+        dts: true,
+        minify: true,
+    },
+    {
+        entry: { astro: 'src/astro/index.ts' },
+        format: ['esm', 'cjs'],
+        dts: true,
+        minify: true,
+    },
 ]);

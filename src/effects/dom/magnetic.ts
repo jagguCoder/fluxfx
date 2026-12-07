@@ -1,4 +1,4 @@
-import type { FXPlugin } from '../../core/types';
+import type { FXOptions, FXPlugin } from '../../core/types';
 
 interface CachedRect {
     left: number;
@@ -10,7 +10,7 @@ interface CachedRect {
 export const magneticEffect: FXPlugin = {
     name: 'magnetic',
     mount(el, options) {
-        const strength = typeof options.strength === 'number' ? options.strength : 0.35;
+        let strength = typeof options.strength === 'number' ? options.strength : 0.35;
         const respectReducedMotion = options.respectReducedMotion ?? true;
         const origTransform = el.style.transform;
         const origWillChange = el.style.willChange;
@@ -135,6 +135,11 @@ export const magneticEffect: FXPlugin = {
                 }
 
                 el.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0)`;
+            },
+            setOptions(next: FXOptions) {
+                if (typeof next.strength === 'number') strength = next.strength;
+                isDirty = true;
+                wake?.();
             },
             isIdle() {
                 return !isDirty || isPaused || isReducedMotion;

@@ -3,16 +3,21 @@
 import React, { useEffect, useRef } from 'react';
 import { FluxFX, type FXOptions } from '../index';
 import type {
+    DevicePreset,
     DeviceTarget,
+    DeviceTargetList,
     ImageFitMode,
     ImagePosition,
     LayerMode,
     MotionScrubAxis,
     MotionScrubMode,
+    MotionScrubProgressDetail,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
     GazeAvatarTouchFallback,
     PendulumAnchor,
+    PendulumBadgeConfig,
+    PendulumSlide,
     PrismShape,
     QualityLevel,
     ThemeMode,
@@ -76,6 +81,10 @@ export function useFX<T extends HTMLElement = HTMLDivElement>(
 export interface DeviceTargetingProps {
     /** Target device class: 'all' | 'desktop' | 'mobile' | 'tablet' (default: 'all') */
     device?: DeviceTarget;
+    /** Target device classes (comma/array): 'all' | 'desktop' | 'tablet' | 'mobile' */
+    devices?: DeviceTargetList | string;
+    /** Optional custom CSS media query string */
+    media?: string;
     /** Minimum viewport width in px required to run effect */
     minWidth?: number;
     /** Maximum viewport width in px allowed to run effect */
@@ -91,6 +100,8 @@ export interface DeviceTargetingProps {
 function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
     const {
         device,
+        devices,
+        media,
         minWidth,
         maxWidth,
         disableOnMobile,
@@ -101,6 +112,8 @@ function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
     return {
         deviceOpts: {
             device,
+            devices,
+            media,
             minWidth,
             maxWidth,
             disableOnMobile,
@@ -620,10 +633,26 @@ export function Prism3D({
 }
 
 export interface BrushRevealProps extends WebGLCommonProps {
+    /** Reveal interaction mode: 'dissolve' | 'blob' | 'split' (multi-mode) */
+    mode?: 'dissolve' | 'blob' | 'split';
     /** Default / front image URL (e.g. human portrait) */
-    baseImage: string;
+    baseImage?: string;
     /** Hidden / revealed image URL underneath (e.g. aligned robot portrait) */
-    revealImage: string;
+    revealImage?: string;
+    /** Alias for baseImage in multi-mode */
+    topSrc?: string;
+    /** Alias for revealImage in multi-mode */
+    bottomSrc?: string;
+    /** Trail healing speed (multi-mode) */
+    heal?: number;
+    /** Organic speckle/flaking intensity (multi-mode) */
+    grain?: number;
+    /** Automatic initial brush sweep (multi-mode) */
+    autoPeek?: boolean;
+    /** Show hairline seam divider in 'split' mode */
+    divider?: boolean;
+    /** Hex color of the split divider hairline */
+    dividerColor?: string;
     /** Brush radius relative to container height (default: 0.13) */
     radius?: number;
     /** Edge feather softness of the dissolve transition (default: 0.22) */
@@ -646,8 +675,16 @@ export interface BrushRevealProps extends WebGLCommonProps {
 
 export function BrushReveal({
     as = 'section',
+    mode,
     baseImage,
     revealImage,
+    topSrc,
+    bottomSrc,
+    heal,
+    grain,
+    autoPeek,
+    divider,
+    dividerColor,
     speed = 1.0,
     quality = 'medium',
     colors = ['#ff6b2b', '#ffd166', '#ffffff'],
@@ -680,8 +717,16 @@ export function BrushReveal({
     const ref = useFX<HTMLElement>(
         'brush-reveal',
         {
+            mode,
             baseImage,
             revealImage,
+            topSrc,
+            bottomSrc,
+            heal,
+            grain,
+            autoPeek,
+            divider,
+            dividerColor,
             speed,
             quality,
             colors,
@@ -907,13 +952,7 @@ export interface MotionScrubProps extends Omit<React.HTMLAttributes<HTMLElement>
     blendMode?: string;
     respectReducedMotion?: boolean;
     disabled?: boolean;
-    onProgress?: (detail: {
-        progress: number;
-        frame: number;
-        totalFrames: number;
-        ready: boolean;
-        mode: string;
-    }) => void;
+    onProgress?: (detail: MotionScrubProgressDetail) => void;
 }
 
 export function MotionScrub({
@@ -942,11 +981,11 @@ export function MotionScrub({
     startOffset = 0,
     endOffset = 1,
     chromaKey,
-    chromaTolerance = 0.34,
-    chromaSoftness = 0.14,
-    crossfade = true,
-    targetFps = 24,
-    tileInset = 0,
+    chromaTolerance = 0.24,
+    chromaSoftness = 0.11,
+    crossfade = false,
+    targetFps = 30,
+    tileInset = 0.018,
     maxCacheWidth = 540,
     blendMode = 'normal',
     respectReducedMotion = true,
@@ -1206,49 +1245,75 @@ export interface CardStackProps extends Omit<React.HTMLAttributes<HTMLElement>, 
     cardSelector?: string;
     /** CSS selector for optional sticky navigation tabs inside container (default: '[data-fx-stack-tab]') */
     tabSelector?: string;
+    /** CSS selector for sticky nav container inside section */
+    navSelector?: string;
     /** Sticky top offset in px where active cards pin (auto-calculates below nav if omitted) */
     stickyTop?: number;
-    /** Vertical upward peek offset per stacked layer behind active card in px (default: 16) */
+    /** Alias for stickyTop */
+    topOffset?: number;
+    /** Vertical upward peek offset per stacked layer behind active card in px (default: 12) */
     offsetStep?: number;
-    /** Scale reduction per stacked depth layer (default: 0.045) */
+    /** Alias for offsetStep */
+    peekOffset?: number;
+    maxVisiblePeek?: number;
+    /** Scale reduction per stacked depth layer (default: 0.032) */
     scaleStep?: number;
-    /** Subtle opacity drop per stacked depth layer (default: 0.08) */
+    /** Subtle opacity drop per stacked depth layer (default: 0) */
     opacityStep?: number;
-    /** Exponential smoothing speed during scroll (default: 14) */
+    dimStep?: number;
+    shadow?: boolean;
+    hideNavOnEnd?: boolean;
+    /** Exponential smoothing speed during scroll (default: 18) */
     damping?: number;
     respectReducedMotion?: boolean;
     disabled?: boolean;
     onChange?: (detail: { index: number; total: number; element: HTMLElement | null }) => void;
+    onActiveChange?: (index: number, card: HTMLElement) => void;
 }
 
 export function CardStack({
     as = 'section',
     cardSelector = '[data-fx-stack-card]',
     tabSelector = '[data-fx-stack-tab]',
+    navSelector = '[data-fx-stack-nav]',
     stickyTop,
-    offsetStep = 16,
-    scaleStep = 0.045,
-    opacityStep = 0.08,
-    damping = 14,
+    topOffset,
+    offsetStep = 12,
+    peekOffset,
+    maxVisiblePeek = 4,
+    scaleStep = 0.032,
+    opacityStep = 0,
+    dimStep = 0.055,
+    shadow = true,
+    hideNavOnEnd = true,
+    damping = 18,
     respectReducedMotion = true,
     disabled = false,
     onChange,
+    onActiveChange,
     children,
     ...rest
 }: CardStackProps) {
     const { deviceOpts, domRest } = splitDeviceProps(rest);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    const onActiveRef = useRef(onActiveChange);
+    onActiveRef.current = onActiveChange;
 
     const ref = useFX<HTMLElement>(
         'card-stack',
         {
             cardSelector,
             tabSelector,
-            stickyTop,
-            offsetStep,
+            navSelector,
+            stickyTop: stickyTop ?? topOffset,
+            offsetStep: peekOffset ?? offsetStep,
+            maxVisiblePeek,
             scaleStep,
             opacityStep,
+            dimStep,
+            shadow,
+            hideNavOnEnd,
             damping,
             respectReducedMotion,
             ...deviceOpts,
@@ -1266,10 +1331,489 @@ export function CardStack({
                 element: HTMLElement | null;
             }>;
             onChangeRef.current?.(custom.detail);
+            if (custom.detail.element) {
+                onActiveRef.current?.(custom.detail.index, custom.detail.element);
+            }
         };
         el.addEventListener('fluxfx:stackchange', handler);
         return () => el.removeEventListener('fluxfx:stackchange', handler);
     }, [ref]);
 
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface FluxPendulumProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    slides?: Iterable<PendulumSlide>;
+    badge?: string | PendulumBadgeConfig | React.ReactNode;
+    badgeImage?: string;
+    badgeAlt?: string;
+    badgeSize?: number;
+    ropeColor?: string;
+    ropeWidth?: number;
+    pivotX?: number;
+    pivotY?: number;
+    ropeLength?: number;
+    gravity?: number;
+    damping?: number;
+    speed?: number;
+    autoSwing?: boolean;
+    draggable?: boolean;
+    cycleOnSwing?: boolean;
+    clipBoth?: boolean;
+    allowHtml?: boolean;
+    interactive?: boolean;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+    onSlideChange?: (slide: PendulumSlide, index: number, side: 'base' | 'reveal') => void;
+}
+
+export function FluxPendulum({
+    as = 'section',
+    slides,
+    badge,
+    badgeImage,
+    badgeAlt,
+    badgeSize,
+    ropeColor,
+    ropeWidth,
+    pivotX,
+    pivotY,
+    ropeLength,
+    gravity,
+    damping,
+    speed,
+    autoSwing = true,
+    draggable = true,
+    cycleOnSwing = true,
+    clipBoth = false,
+    allowHtml = false,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    onSlideChange,
+    children,
+    ...rest
+}: FluxPendulumProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useRef<HTMLElement | null>(null);
+    const onSlideChangeRef = useRef(onSlideChange);
+    onSlideChangeRef.current = onSlideChange;
+
+    const isReactBadge = React.isValidElement(badge);
+    const engineBadge = isReactBadge
+        ? undefined
+        : (badge as string | PendulumBadgeConfig | undefined);
+
+    useEffect(() => {
+        if (disabled || typeof window === 'undefined') return;
+        const el = ref.current;
+        if (!el) return;
+
+        const destroy = FluxFX.apply(el, 'pendulum', {
+            slides,
+            badge: engineBadge,
+            badgeImage,
+            badgeAlt,
+            badgeSize,
+            ropeColor,
+            ropeWidth,
+            pivotX,
+            pivotY,
+            ropeLength,
+            gravity,
+            damping,
+            speed,
+            autoSwing,
+            draggable,
+            cycleOnSwing,
+            clipBoth,
+            allowHtml,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+            onSlideChange: (slide, idx, side) => {
+                onSlideChangeRef.current?.(slide, idx, side);
+            },
+        });
+
+        return () => {
+            destroy();
+        };
+    }, [
+        disabled,
+        slides,
+        engineBadge,
+        badgeImage,
+        badgeAlt,
+        badgeSize,
+        ropeColor,
+        ropeWidth,
+        pivotX,
+        pivotY,
+        ropeLength,
+        gravity,
+        damping,
+        speed,
+        autoSwing,
+        draggable,
+        cycleOnSwing,
+        clipBoth,
+        allowHtml,
+        interactive,
+        respectReducedMotion,
+        deviceOpts.device,
+        deviceOpts.devices,
+        deviceOpts.media,
+        deviceOpts.minWidth,
+        deviceOpts.maxWidth,
+        deviceOpts.disableOnMobile,
+        deviceOpts.disableOnDesktop,
+        deviceOpts.mobileBreakpoint,
+    ]);
+
+    return React.createElement(
+        as,
+        { ref, ...domRest },
+        children,
+        isReactBadge
+            ? React.createElement('div', { 'data-flux-badge': '' }, badge as React.ReactNode)
+            : null
+    );
+}
+
+export interface CardRevealProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    speed?: number;
+    mediaScale?: number;
+    fadeHidden?: boolean;
+    trigger?: 'auto' | 'hover' | 'click';
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function CardReveal({
+    as = 'article',
+    speed = 1.0,
+    mediaScale = 1.05,
+    fadeHidden = true,
+    trigger = 'auto',
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: CardRevealProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'card-reveal',
+        { speed, mediaScale, fadeHidden, trigger, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface TypewriterProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    text?: string;
+    speed?: number;
+    startDelay?: number;
+    hold?: number;
+    loop?: boolean;
+    scramble?: boolean;
+    scrambleChars?: string;
+    cursor?: boolean;
+    cursorChar?: string;
+    trigger?: 'load' | 'visible';
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function Typewriter({
+    as = 'span',
+    text,
+    speed = 45,
+    startDelay = 200,
+    hold = 1600,
+    loop = false,
+    scramble = false,
+    scrambleChars = '!<>-_\\/[]{}—=+*^?#',
+    cursor = true,
+    cursorChar = '▌',
+    trigger = 'load',
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: TypewriterProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'typewriter',
+        {
+            text,
+            speed,
+            startDelay,
+            hold,
+            loop,
+            scramble,
+            scrambleChars,
+            cursor,
+            cursorChar,
+            trigger,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface CountUpProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    selector?: string;
+    from?: number;
+    to?: number;
+    duration?: number;
+    decimals?: number;
+    prefix?: string;
+    suffix?: string;
+    separator?: string;
+    locale?: string;
+    trigger?: 'load' | 'visible';
+    once?: boolean;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function CountUp({
+    as = 'span',
+    selector,
+    from = 0,
+    to,
+    duration = 1400,
+    decimals = 0,
+    prefix = '',
+    suffix = '',
+    separator = ',',
+    locale = '',
+    trigger = 'visible',
+    once = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: CountUpProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'count-up',
+        {
+            selector,
+            from,
+            to,
+            duration,
+            decimals,
+            prefix,
+            suffix,
+            separator,
+            locale,
+            trigger,
+            once,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface CursorTrailProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    mode?: 'dots' | 'blob';
+    count?: number;
+    size?: number;
+    color?: string;
+    opacity?: number;
+    damping?: number;
+    mixBlendMode?: string;
+    zIndex?: number;
+    hideOnLeave?: boolean;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function CursorTrail({
+    as = 'div',
+    mode = 'dots',
+    count = 6,
+    size = 14,
+    color = 'currentColor',
+    opacity = 0.6,
+    damping = 14,
+    mixBlendMode = 'screen',
+    zIndex = 9995,
+    hideOnLeave = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: CursorTrailProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'cursor-trail',
+        { mode, count, size, color, opacity, damping, mixBlendMode, zIndex, hideOnLeave, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export interface FlipCardProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
+    as?: React.ElementType;
+    axis?: 'x' | 'y';
+    duration?: number;
+    trigger?: 'hover' | 'click' | 'both';
+    perspective?: number;
+    scaleOnHover?: number;
+    respectReducedMotion?: boolean;
+    disabled?: boolean;
+}
+
+export function FlipCard({
+    as = 'div',
+    axis = 'y',
+    duration = 600,
+    trigger = 'hover',
+    perspective = 900,
+    scaleOnHover = 1,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: FlipCardProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'flip-card',
+        { axis, duration, trigger, perspective, scaleOnHover, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export function StarfieldWarp({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#ffffff', '#93c5fd', '#c4b5fd'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll = true,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: WebGLCommonProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'starfield-warp',
+        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export function Smoke({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#64748b', '#94a3b8', '#e2e8f0'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: WebGLCommonProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'smoke',
+        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export function FireEmbers({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#7f1d1d', '#f59e0b', '#fef3c7'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: WebGLCommonProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'fire-embers',
+        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
+export function WarpTrails({
+    as = 'section',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#6366f1', '#22d3ee', '#f0abfc'],
+    bgColor,
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: WebGLCommonProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'warp-trails',
+        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
+        disabled
+    );
     return React.createElement(as, { ref, ...domRest }, children);
 }

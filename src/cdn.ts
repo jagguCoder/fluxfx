@@ -1,6 +1,8 @@
 import { FluxFX } from './index';
+import { defineFluxElements } from './elements/pendulumElement';
 
 function autoBoot(): void {
+    defineFluxElements();
     FluxFX.init();
 }
 
