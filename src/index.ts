@@ -21,6 +21,7 @@ import { cardRevealEffect } from './effects/dom/cardReveal';
 import { typewriterEffect, countUpEffect } from './effects/dom/text';
 import { cursorTrailEffect } from './effects/dom/pointer';
 import { flipCardEffect } from './effects/dom/ui';
+import { fractureSurfaceRevealEffect } from './effects/webgl/fractureSurfaceReveal';
 import { compileScene, mountScene } from './core/scene';
 
 engine
@@ -48,6 +49,7 @@ engine
 
 patternEffects.forEach((fx) => engine.register(fx));
 feedbackEffects.forEach((fx) => engine.register(fx));
+engine.register(fractureSurfaceRevealEffect);
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };

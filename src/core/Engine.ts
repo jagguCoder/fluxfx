@@ -588,6 +588,8 @@ export class FluxEngine {
             'scramble',
             'cursor',
             'hideOnLeave',
+            'resetOnDoubleClick',
+            'persistent',
         ]);
         const stringProps = new Set([
             'text',

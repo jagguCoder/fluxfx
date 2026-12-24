@@ -342,5 +342,26 @@ export interface FXOptions
     offsetStep?: number;
     scaleStep?: number;
     opacityStep?: number;
+    baseSrc?: string;
+    revealSrc?: string;
+    depthMap?: string;
+    topSrc?: string;
+    bottomSrc?: string;
+    depthSrc?: string;
+    /** Optional permanent paper tint */
+    paperColor?: string;
+    /** Optional permanent shadow tint */
+    shadowColor?: string;
+    fiberWidth?: number;
+    edgeRoughness?: number;
+    shadowStrength?: number;
+    /** Mask healing speed (auto-refill). Persistent: true keeps tears forever. */
+    heal?: number;
+    persistent?: boolean;
+    dissipation?: number;
+    /** Alias for tearRadius */
+    radius?: number;
+    tearRadius?: number;
+    resetOnDoubleClick?: boolean;
     [key: string]: unknown;
 }

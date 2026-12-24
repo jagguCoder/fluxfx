@@ -1,9 +1,9 @@
 # FluxFX
 
-FluxFX is a TypeScript animation library for interactive web interfaces. It provides **8 WebGL2 shader effects** and **8 DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
+FluxFX is a TypeScript animation library for interactive web interfaces. It provides **12 WebGL2 shader effects** and **13 zero-WebGL DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
 
-- **WebGL2:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight
-- **DOM:** Tilt 3D, Pendulum, Magnetic, Depth Carousel, Motion Scrub, Gaze Avatar, Scroll Path, Card Stack
+- **WebGL2:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight, Starfield Warp, Smoke, Fire Embers, Warp Trails
+- **DOM:** Tilt 3D, Pendulum, Magnetic, Depth Carousel, Motion Scrub, Gaze Avatar, Scroll Path, Card Stack, Card Reveal, Typewriter, Count Up, Cursor Trail, Flip Card
 - **Integrations:** HTML data attributes, JavaScript API, typed React components, and `useFX`
 - **Controls:** cleanup helpers, reduced-motion support, viewport pausing, and adaptive rendering options
 

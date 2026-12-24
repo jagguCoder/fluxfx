@@ -759,6 +759,133 @@ export function BrushReveal({
     return React.createElement(as, { ref, ...domRest }, children);
 }
 
+export interface FractureSurfaceRevealProps extends WebGLCommonProps {
+    /** Base / intact top-coat image URL */
+    baseSrc?: string;
+    /** Hidden substrate image revealed under the tear */
+    revealSrc?: string;
+    /** Optional grayscale depth map for 2.5D parallax and rim lighting */
+    depthMap?: string;
+    /** Aliases for baseSrc */
+    baseImage?: string;
+    /** Alias for revealSrc */
+    revealImage?: string;
+    /** Aliases for baseSrc/revealSrc/depthMap */
+    topSrc?: string;
+    bottomSrc?: string;
+    depthSrc?: string;
+    /** Optional permanent paper tint (defaults to the base-coat color) */
+    paperColor?: string;
+    /** Optional permanent shadow tint (defaults to a darkened reveal color) */
+    shadowColor?: string;
+    /** Width of the fibrous paper rim (0..1, default: 0.72) */
+    fiberWidth?: number;
+    /** Edge roughness for the torn paper fringe (default: 0.78) */
+    edgeRoughness?: number;
+    /** Auto-refill strength: 0.45 heals tears, 0 keeps them persistent (default: 0.45) */
+    heal?: number;
+    /** Keep tears permanently instead of auto-refilling (default: false) */
+    persistent?: boolean;
+    /** Depth-based parallax scale (default: 0.02) */
+    depthScale?: number;
+    /** Directional cast-shadow strength from the mask (default: 1.15) */
+    shadowStrength?: number;
+    /** Cursor tear radius in normalized UV units (default: 0.18) */
+    tearRadius?: number;
+    /** Alias for tearRadius (takes precedence when both are set) */
+    radius?: number;
+    /** Clear the persistent mask on double click (default: true) */
+    resetOnDoubleClick?: boolean;
+    /** Image aspect fitting mode: 'cover' | 'contain' (default: 'cover') */
+    fit?: ImageFitMode;
+    /** Image alignment inside container: 'center' | 'top' | 'bottom' (default: 'center') */
+    position?: ImagePosition;
+}
+
+export function FractureSurfaceReveal({
+    as = 'section',
+    baseSrc,
+    revealSrc,
+    depthMap,
+    baseImage,
+    revealImage,
+    topSrc,
+    bottomSrc,
+    depthSrc,
+    paperColor,
+    shadowColor,
+    fiberWidth = 0.72,
+    edgeRoughness = 0.78,
+    heal = 0.45,
+    persistent = false,
+    depthScale = 0.02,
+    shadowStrength = 1.15,
+    tearRadius,
+    radius,
+    resetOnDoubleClick = true,
+    fit = 'cover',
+    position = 'center',
+    speed = 1.0,
+    quality = 'medium',
+    colors = ['#f2efe7', '#d8d4cb', '#090b10'],
+    bgColor = 'transparent',
+    theme,
+    lightColors,
+    darkColors,
+    scrollColors,
+    trackScroll,
+    layer,
+    preserveBg,
+    adaptToSurface,
+    overlayOpacity,
+    interactive = true,
+    respectReducedMotion = true,
+    disabled = false,
+    children,
+    ...rest
+}: FractureSurfaceRevealProps) {
+    const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const ref = useFX<HTMLElement>(
+        'fracture-surface-reveal',
+        {
+            baseSrc: baseSrc ?? baseImage ?? topSrc,
+            revealSrc: revealSrc ?? revealImage ?? bottomSrc,
+            depthMap: depthMap ?? depthSrc,
+            paperColor,
+            shadowColor,
+            fiberWidth,
+            edgeRoughness,
+            heal,
+            persistent,
+            depthScale,
+            shadowStrength,
+            radius: radius ?? tearRadius,
+            resetOnDoubleClick,
+            fit,
+            position,
+            speed,
+            quality,
+            colors,
+            bgColor,
+            theme,
+            lightColors,
+            darkColors,
+            scrollColors,
+            trackScroll,
+            layer,
+            preserveBg,
+            adaptToSurface,
+            overlayOpacity,
+            interactive,
+            respectReducedMotion,
+            ...deviceOpts,
+        },
+        disabled
+    );
+
+    return React.createElement(as, { ref, ...domRest }, children);
+}
+
 export interface SpotlightProps extends WebGLCommonProps {
     /** Spotlight halo radius in normalized height units (default: 0.62) */
     spotRadius?: number;
