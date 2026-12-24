@@ -113,7 +113,7 @@ For a configurable, physics-based hanging swing, use the `pendulum` DOM effect t
 - [Architecture](https://fluxfx.votax.website/docs/architecture/)
 - [Examples](https://fluxfx.votax.website/docs/examples/)
 
-Machine-readable documentation and the coding-agent skill are in [`docs/`](https://github.com/jagguCoder/fluxfx/tree/main/docs), including [`llms.txt`](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt) and the [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md).
+Machine-readable documentation and the coding-agent skill are in [`docs/`](https://github.com/jagguCoder/fluxfx/tree/main/docs), including [`llms.txt`](https://github.com/jagguCoder/fluxfx/blob/main/docs/llms.txt) and the [FluxFX skill](https://github.com/jagguCoder/fluxfx/blob/main/docs/skills/fluxfx/SKILL.md). The skill folder includes a master router plus focused guides for rendering, creative direction, API DX, performance QA, docs/devrel, legacy maintenance, and 2027 planning.
 
 ## Browser support and performance
 

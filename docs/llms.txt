@@ -1,0 +1,174 @@
+# FluxFX
+
+> FluxFX is a zero-dependency TypeScript animation library with **12 WebGL2 shader effects** and **13 DOM motion effects** (**25 total**) for HTML, JavaScript, React, Next.js, and Astro. It renders visual effects only; it is not an AI model, agent framework, or AI API.
+
+Version: 0.1.8  
+Package: `@votax572002/fluxfx`  
+Repository: https://github.com/jagguCoder/fluxfx  
+Documentation: https://fluxfx.votax.website/  
+npm: https://www.npmjs.com/package/@votax572002/fluxfx
+
+## Start here
+
+- [Getting started](getting-started.md)
+- [Overview](overview.md)
+- [Engine API](reference/engine-api.md)
+- [HTML usage](usage/html.md)
+- [React usage](usage/react.md)
+- [Next.js usage](usage/nextjs.md)
+- [Effects catalog](effects/_catalog.md)
+- [FAQ and troubleshooting](reference/faq-troubleshooting.md)
+- [Known issues](reference/known-issues.md)
+- [Declarative scenes (PoC)](reference/declarative-scenes.md)
+- [Agent skill router](skills/fluxfx/SKILL.md)
+
+## Install
+
+```bash
+npm install @votax572002/fluxfx
+```
+
+React is an optional peer dependency (`>=18`). For React, install it separately when using the React entry point.
+
+## Package exports
+
+| Import | Purpose |
+| --- | --- |
+| `@votax572002/fluxfx` | Core engine, effects, `FluxFX` API, custom-effect factory |
+| `@votax572002/fluxfx/react` | React components and `useFX` |
+| `@votax572002/fluxfx/elements` | `<flux-pendulum>` custom element registration |
+| `@votax572002/fluxfx/astro` | SSR-safe Astro bootstrapper (`initFluxAstro`) |
+| `@votax572002/fluxfx/cdn` | `dist/fluxfx.min.js` IIFE CDN bundle |
+
+The CDN bundle auto-initializes `[data-fx]` elements on load. For plain HTML, include the script and mark containers with `data-fx`.
+
+## Minimal HTML
+
+```html
+<section data-fx="aurora" data-fx-speed="1" style="min-height: 60vh">
+  <h1>Interactive hero</h1>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@votax572002/fluxfx/dist/fluxfx.min.js"></script>
+```
+
+Give WebGL containers a non-zero height. Keep content above the canvas when needed.
+
+## Minimal React
+
+```tsx
+'use client';
+
+import { Aurora, Magnetic } from '@votax572002/fluxfx/react';
+
+export function Hero() {
+  return (
+    <Aurora style={{ minHeight: '60vh', padding: '3rem' }}>
+      <h1>Interactive hero</h1>
+      <Magnetic strength={0.35}>
+        <button type="button">Explore</button>
+      </Magnetic>
+    </Aurora>
+  );
+}
+```
+
+In Next.js App Router, keep FluxFX usage in a Client Component. React components and `useFX` clean up on unmount and are designed to be StrictMode-safe.
+
+## Effects (25)
+
+### WebGL2 (12)
+
+- `aurora`: domain-warped FBM aurora ribbons and cursor-reactive gradients.
+- `liquid-metal`: procedural metallic heightfield with Blinn-Phong specular and Fresnel chrome.
+- `spotlight`: studio cyclorama radial spotlight with palette transitions.
+- `fluid`: ping-pong FBO Navier-Stokes fluid velocity/dye simulation with vorticity and splashes.
+- `ink`: pigment dispersion, curl tendrils, and subtle refraction.
+- `aetheria`: ink ribbons with Beer-Lambert absorption on light surfaces and luminous glow on dark surfaces.
+- `prism-3d`: raymarched SDF sculpture (`prism`, `torus`, `orb`) with studio lighting and cursor orbit.
+- `brush-reveal`: dual-image cursor brush dissolve (`baseImage` ↔ `revealImage`) with organic edge noise and a self-healing trail.
+- `starfield-warp`: procedural layered starfield with twinkle, warp, and scroll shift.
+- `smoke`: FBO smoke/mist with rise, turbulence, dissipation, and mouse interaction.
+- `fire-embers`: FBO fire/embers with heat, sparks, turbulence, and decay.
+- `warp-trails`: FBO velocity streaks and neon warp trails.
+
+### DOM (13)
+
+- `tilt-3d`: pointer-tracked CSS 3D card tilt with optional glare and scale.
+- `pendulum`: damped physics swing with configurable anchor, length, gravity, damping, slides, and badge.
+- `magnetic`: subtle cursor pull for CTAs and buttons.
+- `depth-carousel`: 3D curved character/card carousel with pointer parallax, focus zoom, and active index.
+- `motion-scrub`: cursor/scroll video or sprite frame scrubber with `ImageBitmap` atlas pre-decode, damping, optional chroma key, and idle sleep.
+- `gaze-avatar`: cursor-following avatar poses from sprite grids or pose images, with smoothing, deadzone, zones, and touch fallback.
+- `scroll-path`: progressive scroll-drawn solid/dashed SVG guide path with waypoint triggers.
+- `card-stack`: scroll-driven sticky card stack with optional tabs, offsets, scale steps, and opacity steps.
+- `card-reveal`: hover/tap reveal panel and media slide.
+- `typewriter`: typing, scramble, and caret text effects.
+- `count-up`: animated numbers with locale, decimals, and duration options.
+- `cursor-trail`: pointer trail with dots/blob/particle variants.
+- `flip-card`: 3D flip card on hover or click.
+
+## Local documentation coverage
+
+Detailed local effect pages exist for 16 effects:
+
+- [aetheria](effects/aetheria.md)
+- [aurora](effects/aurora.md)
+- [brush-reveal](effects/brush-reveal.md)
+- [fluid](effects/fluid.md)
+- [ink](effects/ink.md)
+- [liquid-metal](effects/liquid-metal.md)
+- [prism-3d](effects/prism-3d.md)
+- [spotlight](effects/spotlight.md)
+- [card-stack](effects/card-stack.md)
+- [depth-carousel](effects/depth-carousel.md)
+- [gaze-avatar](effects/gaze-avatar.md)
+- [magnetic](effects/magnetic.md)
+- [motion-scrub](effects/motion-scrub.md)
+- [pendulum](effects/pendulum.md)
+- [scroll-path](effects/scroll-path.md)
+- [tilt-3d](effects/tilt-3d.md)
+
+The remaining 9 are documented on the public site:
+
+- [starfield-warp](https://fluxfx.votax.website/docs/effects/starfield-warp/)
+- [smoke](https://fluxfx.votax.website/docs/effects/smoke/)
+- [fire-embers](https://fluxfx.votax.website/docs/effects/fire-embers/)
+- [warp-trails](https://fluxfx.votax.website/docs/effects/warp-trails/)
+- [card-reveal](https://fluxfx.votax.website/docs/effects/card-reveal/)
+- [typewriter](https://fluxfx.votax.website/docs/effects/typewriter/)
+- [count-up](https://fluxfx.votax.website/docs/effects/count-up/)
+- [cursor-trail](https://fluxfx.votax.website/docs/effects/cursor-trail/)
+- [flip-card](https://fluxfx.votax.website/docs/effects/flip-card/)
+
+The effect catalog currently describes 16 effects. When adding the missing local pages, update `effects/_catalog.md` and `manifest.json` together.
+
+## Engine and performance
+
+- `FluxEngine` manages plugins (`register`), scanning (`init`/`scan`), imperative mounting (`apply`), hot updates (`update`), teardown (`destroyAll`), and telemetry (`getStats`).
+- One shared `Ticker` drives active effects and sleeps when hidden or settled.
+- WebGL effects use `WebGLQuad` and raw WebGL2. Supported effects run on an `OffscreenCanvas` worker when available, with a main-thread fallback.
+- `fluid`, `ink`, `aetheria`, `brush-reveal`, `smoke`, `fire-embers`, and `warp-trails` use feedback/ping-pong rendering.
+- `DynamicResolution` and `PerformanceGuard` adapt resolution/frame pacing under frame drops. Context budgets and viewport pausing limit GPU cost.
+- The documented ambient/interaction pacing targets are 30/60 FPS with a short interaction boost. Treat these as design targets, not guarantees; actual FPS depends on device, browser, effect, scene, and quality.
+- `getStats()` reports mounted/visible/paused effects, active loops, registered plugins, WebGL contexts, FPS, frame time, reduced-motion state, and protection tier/label.
+
+## Agent skills
+
+- [Master router](skills/fluxfx/SKILL.md) — start here for any FluxFX task.
+- [Core rendering](skills/fluxfx/core-rendering.md) — shaders, FBOs, workers, renderer internals, custom effects.
+- [Creative technologist](skills/fluxfx/creative-technologist.md) — effect selection, composition, color/theme, media assets.
+- [Library API DX](skills/fluxfx/library-api-dx.md) — imports, props, React/Next/Astro/HTML, plugins, migrations.
+- [Performance QA](skills/fluxfx/performance-qa.md) — measurement, budgets, QA matrix, leaks, browser support.
+- [Docs DevRel](skills/fluxfx/docs-devrel.md) — `llms.txt`, manifest, README, docs consistency, releases.
+- [Maintenance legacy](skills/fluxfx/maintenance-legacy.md) — legacy modules, upgrades, compatibility, triage.
+- [Future 2027](skills/fluxfx/future-2027.md) — roadmap themes, experiments, and decision frameworks.
+
+## Compatibility and careful claims
+
+- WebGL effects require browser WebGL2 support. DOM effects create no WebGL context.
+- Worker rendering uses OffscreenCanvas when supported and can fall back to the main thread. Safari/iOS and older browsers may take the fallback path.
+- Performance depends on device, browser, effect, scene complexity, number of active effects, and quality settings. Do not present FPS figures as universal guarantees.
+- Respect reduced-motion preferences and provide readable/static content independently of decorative animation.
+- FluxFX does not call AI APIs. Developers supply their own images, sprites, or AI-generated media.
+- Check package/repository metadata for the current version, license, and support terms before adopting FluxFX commercially.
