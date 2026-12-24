@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fracture Surface Reveal — FluxFX Demo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: #020617;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #fx {
+      width: 90vw;
+      height: 70vh;
+      max-width: 700px;
+      max-height: 600px;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      background: #0b0f14;
+    }
+
+    .hint {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      color: #94a3b8;
+      font-size: 13px;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+
+    .hint b {
+      color: #fbbf24;
+    }
+
+    .controls {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    button {
+      padding: 8px 14px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.6);
+      color: #e2e8f0;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+    }
+
+    button:hover {
+      border-color: #94a3b8;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="stage">
+    <div id="fx"></div>
+
+    <div class="controls">
+      <button id="btnReset">Reset mask</button>
+      <button id="btnHeal">Auto-Refill (heal 0.45)</button>
+    </div>
+
+    <div class="hint">Move over canvas to tear <b>fracture-surface-reveal</b> · Drag for stronger tear · Double-click to
+      reset</div>
+  </div>
+
+  <script src="dist/fluxfx.min.js"></script>
+  <script>
+    (function () {
+      const FluxFX = window.FluxFXCDN.default;
+      const el = document.getElementById('fx');
+
+      const base = 'demo-assets/reveal.jpg';
+      const reveal = 'demo-assets/base.jpg';
+
+      const cleanup = FluxFX.apply(el, 'fracture-surface-reveal', {
+        baseSrc: base,
+        revealSrc: reveal,
+        tearRadius: 0.18,
+        fiberWidth: 0.72,
+        edgeRoughness: 0.78,
+        heal: 0.45,
+        shadowStrength: 1.15,
+        depthScale: 0.02,
+        resetOnDoubleClick: true,
+        fit: 'cover',
+        position: 'center',
+      });
+
+      document.getElementById('btnReset').addEventListener('click', () => {
+        el.dispatchEvent(new Event('dblclick'));
+      });
+
+      let persistent = false;
+      document.getElementById('btnHeal').addEventListener('click', () => {
+        persistent = !persistent;
+        FluxFX.update(el, 'fracture-surface-reveal', { persistent });
+        document.getElementById('btnHeal').textContent = persistent
+          ? 'Persistent Rip (persistent on)'
+          : 'Auto-Refill (persistent off)';
+      });
+
+      // Expose cleanup for debugging from console
+      window.__fractureCleanup = cleanup;
+    })();
+  </script>
+
+</body>
+
+</html>

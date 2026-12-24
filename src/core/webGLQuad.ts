@@ -19,6 +19,8 @@ export interface WebGLQuadOptions extends PerformanceOptions {
     feedbackScale?: number;
     /** Max pixel dimension on longest FBO edge so 4K/5K Retina stays silky smooth */
     feedbackMaxDim?: number;
+    /** Keep full feedback resolution and avoid tier-based FBO reductions for persistent feedback */
+    persistentFeedback?: boolean;
     /** Prefer RGBA16F half-float FBO textures with automatic RGBA8 fallback (default: true) */
     feedbackFloat?: boolean;
     speed?: number;
@@ -1910,6 +1912,14 @@ export class WebGLQuad {
         this.prevFrameDrew = true;
     }
 
+    public renderOnce(timeSec?: number, deltaSec?: number): void {
+        if (this.isOffscreen && this.worker) {
+            this.worker.postMessage({ type: 'renderOnce' });
+            return;
+        }
+        this.render(timeSec, deltaSec);
+    }
+
     private applyProtectionState(): void {
         if (this.isDestroyed) return;
         if (this.isBudgetSuspended) return;
@@ -1923,7 +1933,7 @@ export class WebGLQuad {
 
         this.ambientFps = cfg.ambientFps;
         this.activeFps = cfg.activeFps;
-        this.feedbackMaxDim = cfg.feedbackMaxDim;
+        this.feedbackMaxDim = this.options.persistentFeedback ? this.baseFeedbackMaxDim : cfg.feedbackMaxDim;
         this.isSurvivalSuspended = cfg.suspended;
 
         if (this.isSurvivalSuspended && !prevSuspended) {

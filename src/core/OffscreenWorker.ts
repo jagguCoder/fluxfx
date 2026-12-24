@@ -250,17 +250,44 @@ function resizePingPong(canvasW, canvasH) {
   const nh = dims[1];
   if (nw === fboW && nh === fboH) return;
 
+  const oldW = fboW;
+  const oldH = fboH;
+  const prevRead = pingPong[readIdx];
+
+  const newTargets = [];
+  for (let i = 0; i < 2; i++) {
+    const tex = gl.createTexture();
+    const fbo = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, fboFormat, nw, nh, 0, gl.RGBA, fboType, null);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    newTargets.push({ fbo: fbo, tex: tex });
+  }
+
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead.fbo);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, newTargets[0].fbo);
+  gl.blitFramebuffer(0, 0, oldW, oldH, 0, 0, nw, nh, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+
+  for (let i = 0; i < 2; i++) {
+    gl.deleteFramebuffer(pingPong[i].fbo);
+    gl.deleteTexture(pingPong[i].tex);
+  }
+
+  pingPong = [newTargets[0], newTargets[1]];
   fboW = nw;
   fboH = nh;
-  for (let i = 0; i < 2; i++) {
-    gl.bindTexture(gl.TEXTURE_2D, pingPong[i].tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, fboFormat, fboW, fboH, 0, gl.RGBA, fboType, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, pingPong[i].fbo);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.bindTexture(gl.TEXTURE_2D, null);
+  readIdx = 0;
+  writeIdx = 1;
 }
 
 function applySize() {
