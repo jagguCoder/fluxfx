@@ -72,7 +72,7 @@ float mapScene(vec3 p, float t) {
   } else if (uShape < 1.5) {
     // Torus: twisted orbital ring + inner core
     float tor = sdTorus(q, vec2(0.62, 0.23));
-    float core = sdSphere(q * 1.15, 0.34);
+    float core = sdSphere(q * 1.15, 0.34) / 1.15;
     dMain = smin(tor, core, 0.24);
   } else {
     // Orb: breathing sculpted sphere
@@ -97,12 +97,13 @@ float mapScene(vec3 p, float t) {
 
 vec3 calcNormal(vec3 p, float t) {
   vec2 e = vec2(0.0025, -0.0025);
-  return normalize(
+  vec3 g =
     e.xyy * mapScene(p + e.xyy, t) +
     e.yyx * mapScene(p + e.yyx, t) +
     e.yxy * mapScene(p + e.yxy, t) +
-    e.xxx * mapScene(p + e.xxx, t)
-  );
+    e.xxx * mapScene(p + e.xxx, t);
+  float gLen = length(g);
+  return gLen > 1e-5 ? (g / gLen) : vec3(0.0, 1.0, 0.0);
 }
 
 float calcAO(vec3 pos, vec3 nor, float t) {
@@ -145,17 +146,24 @@ void main() {
   float minDist = 1e5;
   bool hit = false;
 
-  for (int i = 0; i < 72; i++) {
-    if (i >= maxSteps) break;
-    vec3 p = ro + rd * dTotal;
-    float d = mapScene(p, t);
-    minDist = min(minDist, max(d, 0.0));
-    if (d < 0.0018) {
-      hit = true;
-      break;
+  // Analytic bounding-sphere distance check avoids 72 wasted SDF steps on outer background pixels
+  float proj = dot(-ro, rd);
+  float rayDistSq = dot(ro + rd * max(proj, 0.0), ro + rd * max(proj, 0.0));
+  if (rayDistSq < 2.35) {
+    for (int i = 0; i < 72; i++) {
+      if (i >= maxSteps) break;
+      vec3 p = ro + rd * dTotal;
+      float d = mapScene(p, t);
+      minDist = min(minDist, max(d, 0.0));
+      if (d < 0.0018) {
+        hit = true;
+        break;
+      }
+      if (dTotal > maxDist) break;
+      dTotal += d * 0.85;
     }
-    if (dTotal > maxDist) break;
-    dTotal += d * 0.85;
+  } else {
+    minDist = sqrt(rayDistSq) - 1.05;
   }
 
   float darkAmt = clamp(uTheme, 0.0, 1.0);
@@ -194,8 +202,10 @@ void main() {
   float fillDiff = max(dot(nor, fillDir), 0.0);
   float rimDiff = max(dot(nor, rimDir), 0.0);
 
-  vec3 halfKey = normalize(keyDir + viewDir);
-  vec3 halfRim = normalize(rimDir + viewDir);
+  vec3 hkRaw = keyDir + viewDir;
+  vec3 halfKey = length(hkRaw) > 1e-4 ? normalize(hkRaw) : nor;
+  vec3 hrRaw = rimDir + viewDir;
+  vec3 halfRim = length(hrRaw) > 1e-4 ? normalize(hrRaw) : nor;
   float glossPow = mix(14.0, 64.0, clamp(uGloss * 0.6, 0.0, 1.0));
   float specKey = pow(max(dot(nor, halfKey), 0.0), glossPow) * uGloss;
   float specRim = pow(max(dot(nor, halfRim), 0.0), glossPow * 0.7) * uGloss;
@@ -237,6 +247,7 @@ export const prism3dEffect = createWebGLEffect({
     name: 'prism-3d',
     fragmentShader: PRISM_3D_FRAGMENT,
     defaultColors: ['#6366f1', '#06b6d4', '#f472b6'],
+    trackScrollByDefault: true,
     resolveUniforms(options) {
         const bg = resolveBgUniforms(options, '#070a16');
         return {
@@ -244,9 +255,12 @@ export const prism3dEffect = createWebGLEffect({
             uHasBgColor: bg.uHasBgColor,
             uTransparentBg: bg.uTransparentBg,
             uShape: resolveShapeValue(options.shape),
-            uDepth: typeof options.depth === 'number' ? options.depth : 1.0,
-            uGloss: typeof options.gloss === 'number' ? options.gloss : 1.0,
-            uDistortion: typeof options.distortion === 'number' ? options.distortion : 0.35,
+            uDepth: typeof options.depth === 'number' && Number.isFinite(options.depth) ? options.depth : 1.0,
+            uGloss: typeof options.gloss === 'number' && Number.isFinite(options.gloss) ? options.gloss : 1.0,
+            uDistortion:
+                typeof options.distortion === 'number' && Number.isFinite(options.distortion)
+                    ? options.distortion
+                    : 0.35,
         };
     },
 });

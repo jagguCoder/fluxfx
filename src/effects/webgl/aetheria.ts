@@ -43,7 +43,8 @@ void main() {
 
   float curl = (vR.y - vL.y) - (vU.x - vD.x);
   vec2 grad = vec2(abs(vU.y) - abs(vD.y), abs(vR.x) - abs(vL.x));
-  vec2 swirlDir = normalize(grad + vec2(0.0001));
+  float gradLen = length(grad);
+  vec2 swirlDir = gradLen > 1e-5 ? (grad / gradLen) : vec2(0.0);
   vel += vec2(swirlDir.y, -swirlDir.x) * curl * uCurl * dt * 1.5;
 
   vec2 backUv = clamp(vUv - vel * dt * 0.52 * clamp(uSpeed, 0.25, 3.0), texel, 1.0 - texel);
@@ -85,16 +86,18 @@ void main() {
 
     float mSpeed = length(uMouseVel);
     if (mSpeed > 0.002) {
+      float dtNorm = clamp(dt * 60.0, 0.25, 2.5);
       vec2 push = clamp(uMouseVel, vec2(-3.4), vec2(3.4));
-      vel += push * brush * 0.46;
-      float deposit = min(mSpeed * 0.46, 1.0) * brush;
+      vel += push * brush * 0.46 * dtNorm;
+      float deposit = min(mSpeed * 0.46, 1.0) * brush * dtNorm;
       float tintPhase = 0.5 + 0.5 * sin(uTime * 1.15);
       ink.x += deposit * (0.55 + 0.45 * tintPhase);
       ink.y += deposit * (0.45 + 0.55 * (1.0 - tintPhase));
     }
 
     if (uMouseDown > 0.5) {
-      vec2 radial = normalize(diff + vec2(0.0001));
+      float dLen = length(diff);
+      vec2 radial = dLen > 1e-5 ? (diff / dLen) : vec2(0.0, 1.0);
       float bloom = exp(-distSq / max(uRadius * 2.3, 0.003));
       vel += radial * bloom * 0.75 * dt * 12.0;
       ink += vec2(0.85, 0.9) * bloom * dt * 5.6;

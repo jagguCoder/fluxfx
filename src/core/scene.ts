@@ -9,23 +9,18 @@ export type SceneEffectName =
     | 'aetheria'
     | 'prism-3d'
     | 'brush-reveal'
-    | 'spotlight'
+    | 'fracture-surface-reveal'
+    | 'face-react'
     | 'starfield-warp'
-    | 'smoke'
-    | 'fire-embers'
-    | 'warp-trails'
     | 'tilt-3d'
     | 'pendulum'
     | 'magnetic'
     | 'depth-carousel'
     | 'motion-scrub'
-    | 'gaze-avatar'
-    | 'scroll-path'
     | 'card-stack'
     | 'card-reveal'
     | 'typewriter'
     | 'count-up'
-    | 'cursor-trail'
     | 'flip-card';
 
 const SUPPORTED_SCENE_EFFECTS: ReadonlySet<string> = new Set<SceneEffectName>([
@@ -36,23 +31,18 @@ const SUPPORTED_SCENE_EFFECTS: ReadonlySet<string> = new Set<SceneEffectName>([
     'aetheria',
     'prism-3d',
     'brush-reveal',
-    'spotlight',
+    'fracture-surface-reveal',
+    'face-react',
     'starfield-warp',
-    'smoke',
-    'fire-embers',
-    'warp-trails',
     'tilt-3d',
     'pendulum',
     'magnetic',
     'depth-carousel',
     'motion-scrub',
-    'gaze-avatar',
-    'scroll-path',
     'card-stack',
     'card-reveal',
     'typewriter',
     'count-up',
-    'cursor-trail',
     'flip-card',
 ]);
 
@@ -122,7 +112,9 @@ export function mountScene(
         try {
             targets = Array.from(root.querySelectorAll<HTMLElement>(operation.target));
         } catch {
-            // A compiled plan can be passed in directly, so keep runtime validation too.
+            // Clean up any already-mounted effects/observers before throwing
+            observers.forEach((observer) => observer.disconnect());
+            cleanups.splice(0).forEach((cleanup) => cleanup());
             throw new TypeError(`[FluxFX] Scene effect "${operation.id}" has an invalid selector: ${operation.target}`);
         }
         if (typeof HTMLElement !== 'undefined' && root instanceof HTMLElement && root.matches(operation.target)) {

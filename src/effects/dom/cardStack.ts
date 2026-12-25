@@ -474,6 +474,8 @@ export const cardStackEffect: FXPlugin = {
                         cov > 0.01
                             ? `0 -18px 42px -12px rgba(2, 6, 23, ${shAlpha}), 0 8px 24px -8px rgba(2, 6, 23, ${(0.18 * cov).toFixed(3)})`
                             : savedStyles.get(card)?.boxShadow ?? '';
+                } else {
+                    card.style.boxShadow = savedStyles.get(card)?.boxShadow ?? '';
                 }
 
                 const nextOv = i + 1 < covers.length ? covers[i + 1] ?? 0 : 0;
@@ -560,11 +562,17 @@ export const cardStackEffect: FXPlugin = {
         el.addEventListener('click', onTabClick);
         reducedMotionQuery?.addEventListener('change', onReducedMotionChange);
 
+        let lastHeight = Math.round(el.getBoundingClientRect().height);
         const ro =
             typeof ResizeObserver !== 'undefined'
                 ? new ResizeObserver(() => {
-                      const nextW = Math.round(el.getBoundingClientRect().width);
-                      if (nextW !== lastWidth) onResize();
+                      const rect = el.getBoundingClientRect();
+                      const nextW = Math.round(rect.width);
+                      const nextH = Math.round(rect.height);
+                      if (nextW !== lastWidth || Math.abs(nextH - lastHeight) > 2) {
+                          lastHeight = nextH;
+                          onResize();
+                      }
                   })
                 : null;
         ro?.observe(el);
@@ -574,7 +582,7 @@ export const cardStackEffect: FXPlugin = {
                 wake = cb;
             },
             isIdle() {
-                return !isDirty;
+                return !isDirty || isPaused || isReducedMotion;
             },
             pause() {
                 isPaused = true;

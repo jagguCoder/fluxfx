@@ -14,6 +14,10 @@ export const tilt3dEffect: FXPlugin = {
         let scale = typeof options.scale === 'number' ? options.scale : 1.03;
         let perspective = typeof options.perspective === 'number' ? options.perspective : 900;
         let enableGlare = options.glare !== false;
+        let currentGlareColor =
+            typeof options.glareColor === 'string' && options.glareColor.trim()
+                ? options.glareColor.trim()
+                : 'var(--flux-glare-color, rgba(255,255,255,0.22))';
         const respectReducedMotion = options.respectReducedMotion ?? true;
 
         const origTransform = el.style.transform;
@@ -108,7 +112,7 @@ export const tilt3dEffect: FXPlugin = {
         };
 
         const onPointerMove = (e: PointerEvent) => {
-            if (isPaused || isReducedMotion) return;
+            if (isPaused || isReducedMotion || e.pointerType === 'touch') return;
             if (rectDirty || !cachedRect) {
                 refreshRect();
             }
@@ -165,17 +169,14 @@ export const tilt3dEffect: FXPlugin = {
             update(_time, delta) {
                 if (!isDirty || isPaused || isReducedMotion) return;
 
-                const ease = 1 - Math.exp(-12 * delta);
+                const dt = Math.min(Math.max(Number.isFinite(delta) ? delta : 0.016, 0.001), 0.05);
+                const ease = 1 - Math.exp(-12 * dt);
                 curRx += (targetRx - curRx) * ease;
                 curRy += (targetRy - curRy) * ease;
                 curScale += (targetScale - curScale) * ease;
 
                 if (glareEl) {
-                    const glareColor =
-                        typeof options.glareColor === 'string' && options.glareColor.trim()
-                            ? options.glareColor.trim()
-                            : 'var(--flux-glare-color, rgba(255,255,255,0.22))';
-                    glareEl.style.background = `radial-gradient(circle at ${mouseX.toFixed(1)}% ${mouseY.toFixed(1)}%, ${glareColor}, transparent 60%)`;
+                    glareEl.style.background = `radial-gradient(circle at ${mouseX.toFixed(1)}% ${mouseY.toFixed(1)}%, ${currentGlareColor}, transparent 60%)`;
                 }
 
                 if (
@@ -200,7 +201,9 @@ export const tilt3dEffect: FXPlugin = {
                 if (typeof next.maxTilt === 'number') maxTilt = next.maxTilt;
                 if (typeof next.scale === 'number') scale = next.scale;
                 if (typeof next.perspective === 'number') perspective = next.perspective;
-                if (typeof next.glareColor === 'string') options.glareColor = next.glareColor;
+                if (typeof next.glareColor === 'string' && next.glareColor.trim()) {
+                    currentGlareColor = next.glareColor.trim();
+                }
                 if (typeof next.glare === 'boolean') {
                     enableGlare = next.glare;
                     if (!enableGlare && glareEl) {

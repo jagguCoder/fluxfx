@@ -43,7 +43,8 @@ void main() {
 
   float curl = (vR.y - vL.y) - (vU.x - vD.x);
   vec2 curlGrad = vec2(abs(vU.y) - abs(vD.y), abs(vR.x) - abs(vL.x));
-  vec2 swirlDir = normalize(curlGrad + vec2(0.0001));
+  float cgLen = length(curlGrad);
+  vec2 swirlDir = cgLen > 1e-5 ? (curlGrad / cgLen) : vec2(0.0);
   vel += vec2(swirlDir.y, -swirlDir.x) * curl * uSwirl * dt * 1.4;
 
   vec2 advUv = clamp(vUv - vel * dt * 0.55 * clamp(uSpeed, 0.25, 3.0), texel, 1.0 - texel);
@@ -80,16 +81,18 @@ void main() {
 
     float mSpeed = length(uMouseVel);
     if (mSpeed > 0.002) {
+      float dtNorm = clamp(dt * 60.0, 0.25, 2.5);
       vec2 impulse = clamp(uMouseVel, vec2(-3.5), vec2(3.5));
-      vel += impulse * splat * 0.48;
-      float inject = min(mSpeed * 0.42, 1.0) * splat;
+      vel += impulse * splat * 0.48 * dtNorm;
+      float inject = min(mSpeed * 0.42, 1.0) * splat * dtNorm;
       float phase = 0.5 + 0.5 * sin(uTime * 1.4);
       dye.x += inject * (0.45 + 0.55 * phase);
       dye.y += inject * (0.45 + 0.55 * (1.0 - phase));
     }
 
     if (uMouseDown > 0.5) {
-      vec2 radial = normalize(diff + vec2(0.0001));
+      float dLen = length(diff);
+      vec2 radial = dLen > 1e-5 ? (diff / dLen) : vec2(0.0, 1.0);
       float burst = exp(-distSq / max(uRadius * 2.2, 0.003));
       vel += radial * burst * 0.85 * dt * 14.0;
       dye += vec2(0.75, 0.95) * burst * dt * 6.5;

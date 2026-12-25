@@ -14,6 +14,7 @@ interface PendulumConfig {
     speed: number;
     interactive: boolean;
     respectReducedMotion: boolean;
+    autoSwing?: boolean;
 }
 
 const ANCHOR_ORIGIN: Record<PendulumAnchor, string> = {
@@ -51,6 +52,46 @@ function booleanOption(value: unknown, fallback: boolean): boolean {
     return fallback;
 }
 
+/**
+ * Arithmetic-geometric mean (AGM). Quadratic convergence to machine precision.
+ */
+function agm(a: number, b: number): number {
+    for (let i = 0; i < 16; i++) {
+        const an = (a + b) * 0.5;
+        const bn = Math.sqrt(a * b);
+        if (Math.abs(an - bn) < 1e-15) return an;
+        a = an;
+        b = bn;
+    }
+    return (a + b) * 0.5;
+}
+
+/**
+ * Complete elliptic integral of the first kind K(k), modulus k in [0,1).
+ * K(k) = pi / (2 * agm(1, sqrt(1 - k^2)))
+ */
+function completeEllipticIntegralK(k: number): number {
+    const k2 = clamp(k * k, 0, 0.9999999999);
+    const complementary = Math.sqrt(1 - k2);
+    return Math.PI / (2 * agm(1, complementary));
+}
+
+/**
+ * Exact natural angular frequency of the nonlinear pendulum:
+ *   theta'' + (g/L) * sin(theta) = 0
+ *   T(theta0) = 4 * sqrt(L/g) * K(sin(theta0/2))
+ *   omega0 = pi / (2 * sqrt(L/g) * K(sin(theta0/2)))
+ *
+ * Small-angle limit: omega0 -> sqrt(g/L).
+ */
+function exactPendulumOmega0(L: number, g: number, theta0: number): number {
+    if (L <= 0 || g <= 0) return 2.1;
+    const k = Math.sin(Math.abs(theta0) * 0.5);
+    const K = completeEllipticIntegralK(k);
+    const denom = 2 * Math.sqrt(L / Math.max(0.01, g)) * K;
+    return denom <= 0 ? 2.1 : Math.PI / denom;
+}
+
 function parseConfig(options: FXOptions): PendulumConfig {
     const anchor = options.anchor;
     const rawLength = numberOption(options, 'length', 0);
@@ -67,34 +108,26 @@ function parseConfig(options: FXOptions): PendulumConfig {
         speed: clamp(numberOption(options, 'speed', 1), 0.1, 4),
         interactive: booleanOption(options.interactive, true),
         respectReducedMotion: booleanOption(options.respectReducedMotion, true),
+        autoSwing: booleanOption(options.autoSwing, true),
     };
-}
-
-function shouldUseWipePendulum(el: HTMLElement, options: FXOptions): boolean {
-    if (
-        options.slides !== undefined ||
-        options.badge !== undefined ||
-        options.badgeImage !== undefined ||
-        options.ropeLength !== undefined ||
-        options.autoSwing !== undefined ||
-        options.cycleOnSwing !== undefined ||
-        options.clipBoth !== undefined ||
-        options.onSlideChange !== undefined
-    ) {
-        return true;
-    }
-    return Boolean(
-        el.querySelector(
-            '[data-flux-pair], [data-pair], template[data-pair], [data-flux-q], [data-flux-a]'
-        )
-    );
 }
 
 /** A damped, event-driven physical pendulum for any DOM element (or Q&A wipe when slides/badge are configured). */
 export const pendulumEffect: FXPlugin = {
     name: 'pendulum',
     mount(el, initialOptions) {
-        if (shouldUseWipePendulum(el, initialOptions)) {
+        if (
+            initialOptions.slides !== undefined ||
+            initialOptions.badge !== undefined ||
+            initialOptions.badgeImage !== undefined ||
+            initialOptions.ropeLength !== undefined ||
+            initialOptions.cycleOnSwing !== undefined ||
+            initialOptions.clipBoth !== undefined ||
+            initialOptions.onSlideChange !== undefined ||
+            el.querySelector(
+                'template[data-pair], template[data-flux-pair], [data-flux-pair], :scope > [data-flux-base], :scope > [data-flux-reveal]'
+            ) !== null
+        ) {
             return pendulumWipeEffect.mount(el, initialOptions);
         }
         let config = parseConfig(initialOptions);
@@ -110,6 +143,13 @@ export const pendulumEffect: FXPlugin = {
         let pointerX: number | null = null;
         let angle = isReducedMotion ? 0 : (config.initialAngle * Math.PI) / 180;
         let resolvedLength = config.length ?? Math.max(40, el.getBoundingClientRect().height * 0.5);
+
+        // Exact nonlinear pendulum frequency based on amplitude & length.
+        let maxAngleRad = (config.maxAngle * Math.PI) / 180;
+        const initialRad = Math.abs(angle);
+        let amplitudeRad = Math.max(initialRad, maxAngleRad * 0.5);
+        let omega0 = exactPendulumOmega0(resolvedLength, config.gravity, amplitudeRad) * config.speed;
+        let omega0Sq = omega0 * omega0;
 
         const style = el.style as CSSStyleDeclaration & { rotate: string };
         const usesIndividualRotate = 'rotate' in el.style;
@@ -135,11 +175,12 @@ export const pendulumEffect: FXPlugin = {
 
         const syncActivity = () => {
             const acceleration =
-                -(config.gravity / Math.max(8, resolvedLength)) * Math.sin(angle) -
-                config.damping * angularVelocity;
+                -omega0Sq * Math.sin(angle) -
+                (config.damping * 0.2) * omega0 * angularVelocity;
             isActive =
                 !isPaused &&
                 !isReducedMotion &&
+                config.autoSwing !== false &&
                 (Math.abs(angularVelocity) > SETTLE_VELOCITY ||
                     Math.abs(acceleration) > SETTLE_VELOCITY);
             if (isActive) wake?.();
@@ -182,7 +223,12 @@ export const pendulumEffect: FXPlugin = {
 
         const onResize = () => {
             if (config.length === null) {
-                resolvedLength = Math.max(40, el.getBoundingClientRect().height * 0.5);
+                const nextLen = Math.max(40, el.getBoundingClientRect().height * 0.5);
+                if (nextLen !== resolvedLength) {
+                    resolvedLength = nextLen;
+                    omega0 = exactPendulumOmega0(resolvedLength, config.gravity, amplitudeRad) * config.speed;
+                    omega0Sq = omega0 * omega0;
+                }
             }
         };
 
@@ -207,17 +253,16 @@ export const pendulumEffect: FXPlugin = {
             update(_time, delta) {
                 if (!isActive || isPaused || isReducedMotion) return;
 
-                // A bounded semi-implicit Euler integration stays stable across frame drops.
-                let remaining = clamp(delta, 0, 0.05) * config.speed;
+                // Symplectic Euler integration; speed is already baked into omega0.
+                let remaining = clamp(delta, 0, 0.05);
                 while (remaining > 0) {
                     const step = Math.min(FIXED_STEP, remaining);
                     const acceleration =
-                        -(config.gravity / Math.max(8, resolvedLength)) * Math.sin(angle) -
-                        config.damping * angularVelocity;
+                        -omega0Sq * Math.sin(angle) -
+                        (config.damping * 0.2) * omega0 * angularVelocity;
                     angularVelocity += acceleration * step;
                     angle += angularVelocity * step;
 
-                    const maxAngleRad = (config.maxAngle * Math.PI) / 180;
                     if (angle > maxAngleRad) {
                         angle = maxAngleRad;
                         if (angularVelocity > 0) angularVelocity = 0;
@@ -229,9 +274,10 @@ export const pendulumEffect: FXPlugin = {
                 }
 
                 const acceleration =
-                    -(config.gravity / Math.max(8, resolvedLength)) * Math.sin(angle) -
-                    config.damping * angularVelocity;
+                    -omega0Sq * Math.sin(angle) -
+                    (config.damping * 0.2) * omega0 * angularVelocity;
                 if (
+                    Math.abs(angle) < SETTLE_ANGLE &&
                     Math.abs(angularVelocity) < SETTLE_VELOCITY &&
                     Math.abs(acceleration) < SETTLE_VELOCITY
                 ) {
@@ -243,8 +289,12 @@ export const pendulumEffect: FXPlugin = {
             },
             setOptions(nextOptions) {
                 config = parseConfig(nextOptions);
+                maxAngleRad = (config.maxAngle * Math.PI) / 180;
                 resolvedLength = config.length ?? Math.max(40, el.getBoundingClientRect().height * 0.5);
-                angle = clamp(angle, (-config.maxAngle * Math.PI) / 180, (config.maxAngle * Math.PI) / 180);
+                amplitudeRad = Math.max(Math.abs(angle), maxAngleRad * 0.5);
+                omega0 = exactPendulumOmega0(resolvedLength, config.gravity, amplitudeRad) * config.speed;
+                omega0Sq = omega0 * omega0;
+                angle = clamp(angle, -maxAngleRad, maxAngleRad);
                 updateOrigin();
                 writeAngle();
                 if (reducedMotionQuery) handleReducedMotionChange(reducedMotionQuery.matches);

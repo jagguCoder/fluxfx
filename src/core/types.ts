@@ -27,15 +27,56 @@ export type ImageFitMode = 'cover' | 'contain';
 
 export type ImagePosition = 'center' | 'top' | 'bottom';
 
-export type MotionScrubTrigger = 'cursor' | 'scroll' | 'both';
+export type MotionScrubTrigger = 'cursor' | 'scroll' | 'both' | 'drag';
 
 export type MotionScrubAxis = 'x' | 'y' | 'xy';
 
 export type MotionScrubMode = 'auto' | 'atlas' | 'video' | 'sprite';
 
+export type MotionScrubPreset = 'auto' | 'gaze' | 'product' | 'scroll';
+
 export type MotionScrubTrackTarget = 'window' | 'element';
 
-export type GazeAvatarTouchFallback = 'idle' | 'track';
+export type MotionScrubTouchFallback = 'idle' | 'track';
+
+export type FaceReactEmotionState = 'neutral' | 'hurt' | 'angry' | 'shy' | 'happy' | (string & {});
+
+export type FaceReactDeformMode = 'pinch' | 'squish' | 'auto';
+
+export interface FaceReactCustomZone {
+    name: string;
+    x: number;
+    y: number;
+    r?: number;
+    gesture?: 'poke' | 'hover' | 'rub' | 'pinch';
+    state: FaceReactEmotionState;
+    deform?: 'squish' | 'pinch' | 'none';
+    duration?: number;
+    color?: string;
+}
+
+export interface FaceReactEmotionDetail {
+    state: FaceReactEmotionState;
+    pain: number;
+    anger: number;
+    shy: number;
+    happy: number;
+    pull: number;
+    pulledSide: 'left' | 'right' | 'none';
+    talking: number;
+    affinity: number;
+    locked: boolean;
+    customState: string;
+}
+
+export interface FaceReactGestureDetail {
+    gesture: 'pinch' | 'release' | 'poke' | 'pat' | 'lipsHover' | 'customZone';
+    zone?: string;
+    state: FaceReactEmotionState;
+    intensity: number;
+}
+
+export type FaceReactZoneInput = [number, number, number?] | { x: number; y: number; r?: number } | string;
 
 export type UniformValue =
     | number
@@ -130,15 +171,38 @@ export interface PendulumOptions {
     badgeImage?: string;
     badgeAlt?: string;
     badgeSize?: number;
+    badgeBg?: string;
+    badgeColor?: string;
+    badgeRadius?: number | string;
     ropeWidth?: number;
     ropeColor?: string;
+    /** Cord visual stroke pattern: 'solid' | 'dashed' | 'dotted' (default: 'solid') */
+    ropeStyle?: 'solid' | 'dashed' | 'dotted';
+    /** Subtle braided-cord bowing factor during fast swings (0 = rigid rod, default: 0.6) */
+    ropeFlex?: number;
+    /** Subtle dark contrast halo behind the SVG cord for visibility on light backgrounds (default: true) */
+    ropeHalo?: boolean;
+    /** Double-pendulum eyelet lag/follow-through on the hanging badge (0 = rigid, default: 0.45) */
+    badgeInertia?: number;
+    /** World-space moving studio drop-shadow that shifts with swing angle without spinning (default: true) */
+    dynamicShadow?: boolean;
+    /** Subtle overhead studio specular light glint gliding across the badge face (default: true) */
+    badgeGlint?: boolean;
+    /** Custom swing half-angle in degrees (overrides auto width calculation when set) */
+    maxAngle?: number;
     pivotX?: number;
     pivotY?: number;
     ropeLength?: number;
     gravity?: number;
     damping?: number;
     autoSwing?: boolean;
+    /** Pause auto-swing while pointer hovers the stage so visitors can read or click CTAs comfortably */
+    pauseOnHover?: boolean;
     draggable?: boolean;
+    /** Allow horizontal drag anywhere on the stage (axis-locked so vertical mobile scroll stays native; default: true) */
+    stageDrag?: boolean;
+    /** Initial resting side: 'left' (Side A), 'center' (50/50 split — ideal for Before/After), or 'right' (Side B) */
+    startSide?: 'left' | 'center' | 'right';
     cycleOnSwing?: boolean;
     clipBoth?: boolean;
     allowHtml?: boolean;
@@ -210,6 +274,11 @@ export interface MotionScrubProgressDetail {
     totalFrames: number;
     ready: boolean;
     mode: string;
+    eyeX?: number;
+    eyeY?: number;
+    headX?: number;
+    headY?: number;
+    blink?: number;
 }
 
 export interface FXOptions
@@ -279,22 +348,25 @@ export interface FXOptions
     parallax?: boolean | number;
     focusOffsetX?: number;
     focusScale?: number;
-    spotRadius?: number;
-    spotIntensity?: number;
-    spotPosition?: [number, number] | 'center' | 'left' | 'right';
     onChange?: (detail: { index: number; focused: boolean; total?: number; element: HTMLElement | null }) => void;
     videoSrc?: string;
     src?: string;
     spriteSrc?: string;
     frames?: string | string[];
-    /** Alias for `frames` used by GazeAvatar. */
+    /** Alias for `frames`. */
     sources?: string | string[];
+    /** Optional closed-eyes frame URL for authentic Poisson asymmetric blink (70ms close / 140ms open). */
+    blinkSrc?: string;
     poster?: string;
     cols?: number;
     rows?: number;
     frameCount?: number;
     mode?: MotionScrubMode | 'dissolve' | 'blob' | 'split' | 'dots';
-    trigger?: MotionScrubTrigger | 'auto' | 'hover' | 'click' | 'load' | 'visible';
+    /** Universal Motion Scrub preset: 'auto' | 'gaze' | 'product' | 'scroll' */
+    preset?: MotionScrubPreset;
+    trigger?: MotionScrubTrigger | 'auto' | 'hover' | 'click' | 'drag' | 'press' | 'load' | 'visible';
+    /** Optional pre-torn corner teaser amount (0-1) for fracture-surface-reveal. */
+    initialTear?: number;
     axis?: MotionScrubAxis;
     trackTarget?: MotionScrubTrackTarget;
     sensitivity?: number;
@@ -303,10 +375,40 @@ export interface FXOptions
     deadzone?: number;
     /** Normalized progress stops (0-1), one stop per source/frame. */
     zones?: number[];
-    /** GazeAvatar alias for damping. */
+    /** Alias for damping. */
     smoothing?: number;
-    /** On coarse-pointer devices, keep the avatar at idle or allow pointer tracking. */
-    touchFallback?: GazeAvatarTouchFallback;
+    /** On coarse-pointer devices, keep the subject at idle or allow touch tracking. */
+    touchFallback?: MotionScrubTouchFallback;
+    /** Enable coupled 120Hz dual-spring eye/head/torso biomechanics. */
+    biomech?: boolean;
+    /** Eye/frame saccade natural frequency in rad/s (default: 21 in gaze preset). */
+    eyeStiffness?: number;
+    /** Head/neck lag natural frequency in rad/s (default: 7.5 in gaze preset). */
+    headStiffness?: number;
+    /** Head/neck damping ratio zeta (default: 0.98 critically damped). */
+    headDamping?: number;
+    /** Torso counter-lag weight transfer ratio 0-0.4 (default: 0.14 in gaze preset). */
+    torsoLag?: number;
+    /** Horizontal angle limit multiplier 0.2-1.5 (default: 1.0). */
+    maxYaw?: number;
+    /** Vertical angle limit multiplier 0.2-1.5 (default: 0.85). */
+    maxPitch?: number;
+    /** Hyperbolic soft joint limit steepness k for tanh(k*u)/tanh(k) (default: 1.35). */
+    softLimit?: number;
+    /** Enable 0.25Hz breathing + Ornstein-Uhlenbeck microsaccades + Poisson blink. */
+    idleLife?: boolean;
+    /** Breathing amplitude 0-0.03 (default: 0.008 when idleLife is on). */
+    breathingAmp?: number;
+    /** Stochastic microsaccade drift strength 0-0.05 (default: 0.014 when idleLife is on). */
+    microSaccade?: number;
+    /** Continuous 2.5D head perspective yaw/pitch bridge intensity 0-1.2. */
+    perspectiveWarp?: number;
+    /** Optional normalized eye coordinates [[x1,y1],[x2,y2]] for Fresnel corneal catchlight (n=1.376). */
+    eyeAnchors?: Array<[number, number]> | string;
+    /** Corneal catchlight intensity 0-1 (default: 0.65 when eyeAnchors are provided). */
+    cornealGlint?: number;
+    /** Alias for idleTimeout (ms before returning to idlePosition). */
+    returnDelay?: number;
     idlePosition?: number;
     idleTimeout?: number;
     returnToIdle?: boolean;
@@ -328,14 +430,12 @@ export interface FXOptions
         totalFrames: number;
         ready: boolean;
         mode: string;
+        eyeX?: number;
+        eyeY?: number;
+        headX?: number;
+        headY?: number;
+        blink?: number;
     }) => void;
-    pathSelector?: string;
-    startOffsetPx?: number;
-    endOffsetPx?: number;
-    offsetTop?: number;
-    offsetBottom?: number;
-    once?: boolean;
-    onWaypoint?: (detail: { element: HTMLElement; index: number; progress: number }) => void;
     cardSelector?: string;
     tabSelector?: string;
     stickyTop?: number;
@@ -355,7 +455,7 @@ export interface FXOptions
     fiberWidth?: number;
     edgeRoughness?: number;
     shadowStrength?: number;
-    /** Mask healing speed (auto-refill). Persistent: true keeps tears forever. */
+    /** Mask healing speed (auto-refill). Persistent: true keeps tears/brush strokes forever. */
     heal?: number;
     persistent?: boolean;
     dissipation?: number;
@@ -363,5 +463,65 @@ export interface FXOptions
     radius?: number;
     tearRadius?: number;
     resetOnDoubleClick?: boolean;
+    /** Initial divider progress (0-1) in brush-reveal split mode */
+    restProgress?: number;
+    /** Show divider line in brush-reveal split mode */
+    divider?: boolean;
+    /** Hex color of divider line in brush-reveal split mode */
+    dividerColor?: string;
+    /** Auto-play initial discoverability brush stroke when entering viewport */
+    autoPeek?: boolean;
+    /** Face React expression image URLs (Level 2 optional multi-expression pack) */
+    hurtSrc?: string;
+    angrySrc?: string;
+    shySrc?: string;
+    happySrc?: string;
+    /** Optional open-mouth speaking frame for AI Voice / Audio lip-sync */
+    talkSrc?: string;
+    /** Open map of unlimited custom named expression textures (e.g. { coverEyes: '/cover.png', thinking: '/think.png' }) */
+    states?: Record<string, string>;
+    /** Soft-body physics interaction mode: 'pinch' (stretch cheeks) | 'squish' (inward poke/plushie) | 'auto' (tap=squish, drag=pinch) */
+    deformMode?: FaceReactDeformMode;
+    /** Optional custom interactive hit zones (e.g. nose boop, ear hover, belly rub) */
+    customZones?: FaceReactCustomZone[];
+    /** Automatically switch state while any matching form input/element is focused (e.g. { 'input[type="password"]': 'shy' }) */
+    watchFocus?: Record<string, FaceReactEmotionState>;
+    /** Automatically switch state while pointer hovers any matching element (e.g. { '.cancel-btn': 'hurt', '.upgrade-btn': 'happy' }) */
+    watchHover?: Record<string, FaceReactEmotionState>;
+    /** Enable persistent mood memory & affinity meter (-1 angry to +1 adoring; default: false) */
+    memory?: boolean;
+    /** Optional CSS selector for an <audio> or <video> element to drive Web Audio lip-sync */
+    audioSelector?: string;
+    /** Normalized top-down face hit zones [x, y, radius?] */
+    leftCheek?: FaceReactZoneInput;
+    rightCheek?: FaceReactZoneInput;
+    lips?: FaceReactZoneInput;
+    headTop?: FaceReactZoneInput;
+    /** Allow pinching/stretching anywhere on the portrait (default: true) */
+    pinchAnywhere?: boolean;
+    /** Cheek bounce spring stiffness rad/s (default: 24) */
+    elasticity?: number;
+    /** Max anatomical stretch distance in UV (default: 0.085) */
+    pullLimit?: number;
+    /** Soft-tissue Gaussian stretch radius (default: 0.145) */
+    pinchRadius?: number;
+    /** Pull ratio threshold that triggers pain & anger (default: 0.35) */
+    painThreshold?: number;
+    /** Seconds anger lingers after releasing a hard cheek pull (default: 2.6) */
+    angerDuration?: number;
+    /** Hex tint for procedural subsurface cheek blush (default: '#f56b84') */
+    blushColor?: string;
+    /** Procedural cheek blush intensity 0-1.5 (default: 0.95) */
+    blushStrength?: number;
+    /** Subtle head lean parallax toward cursor (default: 0 — rock-steady on hover; opt-in 0-2.0) */
+    gazeStrength?: number;
+    /** Blend expressions only across inner face core ('face' = zero hair ghosting) or entire frame ('full') */
+    expressionMask?: 'face' | 'full';
+    /** Show calibration hit-zone circles over the portrait (default: false) */
+    debugZones?: boolean;
+    /** Emotion state callback for face-react */
+    onEmotion?: (detail: FaceReactEmotionDetail) => void;
+    /** Tactile gesture callback for SFX / haptics hooks (pinch, poke, pat, release, customZone) */
+    onGesture?: (detail: FaceReactGestureDetail) => void;
     [key: string]: unknown;
 }

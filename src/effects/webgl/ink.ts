@@ -43,7 +43,8 @@ void main() {
 
   float vorticity = (vR.y - vL.y) - (vU.x - vD.x);
   vec2 grad = vec2(abs(vU.y) - abs(vD.y), abs(vR.x) - abs(vL.x));
-  vec2 perp = normalize(grad + vec2(0.0001));
+  float gLen = length(grad);
+  vec2 perp = gLen > 1e-5 ? (grad / gLen) : vec2(0.0);
   vel += vec2(perp.y, -perp.x) * vorticity * uCurl * dt * 1.65;
 
   vec2 backUv = clamp(vUv - vel * dt * 0.48 * clamp(uSpeed, 0.25, 3.0), texel, 1.0 - texel);
@@ -75,16 +76,18 @@ void main() {
 
     float speedMag = length(uMouseVel);
     if (speedMag > 0.002) {
+      float dtNorm = clamp(dt * 60.0, 0.25, 2.5);
       vec2 push = clamp(uMouseVel, vec2(-3.2), vec2(3.2));
-      vel += push * brush * 0.44;
-      float deposit = min(speedMag * 0.48, 1.0) * brush;
+      vel += push * brush * 0.44 * dtNorm;
+      float deposit = min(speedMag * 0.48, 1.0) * brush * dtNorm;
       float wave = 0.5 + 0.5 * sin(uTime * 1.1);
       ink.x += deposit * (0.55 + 0.45 * wave);
       ink.y += deposit * (0.35 + 0.65 * (1.0 - wave));
     }
 
     if (uMouseDown > 0.5) {
-      vec2 outward = normalize(deltaP + vec2(0.0001));
+      float dpLen = length(deltaP);
+      vec2 outward = dpLen > 1e-5 ? (deltaP / dpLen) : vec2(0.0, 1.0);
       float bloom = exp(-dist2 / max(uRadius * 2.4, 0.003));
       vel += outward * bloom * 0.7 * dt * 11.0;
       ink += vec2(0.8, 0.9) * bloom * dt * 5.2;

@@ -1,14 +1,14 @@
 ---
 id: effects-catalog
-title: Effects Catalog — Saare 16 FluxFX Effects
+title: Effects Catalog — Saare 20 FluxFX Effects
 type: catalog
 tags: [catalog, effects, list, webgl, dom, react-component, props]
-related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-spotlight, effect-tilt-3d, effect-pendulum, effect-magnetic, effect-depth-carousel, effect-motion-scrub, effect-gaze-avatar, effect-scroll-path, effect-card-stack]
+related: [effect-aurora, effect-liquid-metal, effect-fluid, effect-ink, effect-aetheria, effect-prism-3d, effect-brush-reveal, effect-tilt-3d, effect-pendulum, effect-magnetic, effect-depth-carousel, effect-motion-scrub, effect-card-stack]
 ---
 
 # Effects Catalog
 
-FluxFX mein total 16 effects hain: 8 WebGL aur 8 DOM.
+FluxFX mein total 20 effects hain: 10 WebGL2 aur 10 DOM.
 
 ## WebGL Effects
 
@@ -20,8 +20,10 @@ FluxFX mein total 16 effects hain: 8 WebGL aur 8 DOM.
 | `ink` | `<Ink/>` | `speed`, `quality`, `colors`, `curl`, `dissipation`, `radius` | Pigment dispersion, vorticity curl tendrils, aur subtle gradient refraction. |
 | `aetheria` | `<Aetheria/>` | `speed`, `quality`, `colors`, `bgColor`, `lightMode`, `absorptionGain`, `curl`, `dissipation`, `radius` | Ambient curving ink ribbons + Beer-Lambert light absorption (light backdrop) ya luminous glow (dark backdrop). |
 | `prism-3d` | `<Prism3D/>` | `shape`, `depth`, `gloss`, `distortion`, `speed`, `quality`, `colors` | 3D raymarched SDF sculpture (prism/torus/orb) with studio lighting, AO, aur cursor 3D orbit. |
-| `brush-reveal` | `<BrushReveal/>` | `baseImage`, `revealImage`, `radius`, `softness`, `edgeNoise`, `dissipation`, `fit`, `position` | Ping-Pong FBO dual-image cursor brush dissolve reveal (e.g. Human ↔ Robot) with self-healing trail. |
-| `spotlight` | `<Spotlight/>` | `colors`, `spotRadius`, `spotIntensity`, `spotPosition`, `bgColor` | Studio cyclorama radial spotlight halo with cursor shift aur zero-recreate palette transitions. |
+| `brush-reveal` | `<BrushReveal/>` | `baseImage`, `revealImage`, `mode`, `radius`, `softness`, `edgeNoise`, `dissipation`, `fit`, `position` | Ping-Pong FBO dual-image cursor brush dissolve/blob/split reveal (e.g. Human ↔ Robot) with optional persistent scratch mode. |
+| `fracture-surface-reveal` | `<FractureSurfaceReveal/>` | `baseSrc`, `revealSrc`, `persistent`, `heal`, `edgeRoughness`, `fiberWidth` | Two-pass float FBO ripped-paper tear reveal with fibrous cellulose pulp and Sobel Eikonal healing. |
+| `face-react` | `<FaceReact/>` | `src`, `hurtSrc`, `angrySrc`, `shySrc`, `happySrc`, `expressionMask`, `elasticity` | WebGL2 soft-body cheek pinch, jelly recoil, subsurface blush, and 5-expression Face-Core morphing. |
+| `starfield-warp` | `<StarfieldWarp/>` | `speed`, `quality`, `colors`, `trackScroll` | Multi-layer parallax cosmic starfield with radial warp and twinkle modulation. |
 
 ## DOM Effects
 
@@ -31,10 +33,12 @@ FluxFX mein total 16 effects hain: 8 WebGL aur 8 DOM.
 | `pendulum` | `<Pendulum/>` | `anchor`, `length`, `gravity`, `damping`, `initialAngle`, `maxAngle`, `sensitivity` | Adjustable pivot aur damped physics ke saath hanging element swing; pointer impulse optional. |
 | `magnetic` | `<Magnetic/>` | `strength`, `speed` | Buttons aur interactive elements ko cursor ke paas subtle magnetic pull deta hai. |
 | `depth-carousel` | `<DepthCarousel/>` | `activeIndex`, `focused`, `spread`, `depthScale`, `curve`, `parallax` | 3D curved character/card depth carousel with pointer parallax aur focus detail transition (`0%` idle CPU). |
-| `motion-scrub` | `<MotionScrub/>` | `videoSrc`, `spriteSrc`, `frames`, `trigger`, `axis`, `damping`, `idlePosition`, `chromaKey` | Cursor & scroll optimized video/sprite frame-atlas scrubber with `ImageBitmap` pre-decode cache (`0%` idle CPU). |
-| `gaze-avatar` | `<GazeAvatar/>` | `sources`, `spriteSrc`, `axis`, `smoothing`, `deadzone`, `zones`, `idlePosition` | Cursor-following avatar poses with damped 1D/2D gaze, a jitter deadzone, and touch-safe idle fallback. |
-| `scroll-path` | `<ScrollPath/>` | `pathSelector`, `damping`, `offsetTop`, `offsetBottom`, `once` | Scroll-drawn dashed/solid SVG guide path aur milestone waypoint reveal controller (`0%` idle CPU). |
+| `motion-scrub` | `<MotionScrub/>` | `preset`, `videoSrc`, `spriteSrc`, `frames`, `trigger`, `axis`, `damping`, `idlePosition`, `chromaKey` | Universal 120Hz biomechanical gaze & 360° product video/sprite frame-atlas scrubber with `ImageBitmap` pre-decode cache (`0%` idle CPU). |
 | `card-stack` | `<CardStack/>` | `cardSelector`, `tabSelector`, `stickyTop`, `offsetStep`, `scaleStep`, `opacityStep` | Scroll-driven sticky card stack with optional tab navigation. |
+| `card-reveal` | `<CardReveal/>` | `trigger`, `duration`, `scale` | Hover/tap slide-up CTA panel and subtle media zoom. |
+| `typewriter` | `<Typewriter/>` | `text`, `speed`, `scramble`, `cursor` | Accessible character typing and cipher scramble headline reveal. |
+| `count-up` | `<CountUp/>` | `to`, `duration`, `decimals`, `prefix`, `suffix` | Eased numeric KPI counter with locale formatting and scroll trigger. |
+| `flip-card` | `<FlipCard/>` | `axis`, `trigger`, `duration`, `perspective` | 3D `preserve-3d` dual-face card flip on hover or click. |
 
 ## Kab Kaunsa Effect Use Karein
 
@@ -47,10 +51,10 @@ FluxFX mein total 16 effects hain: 8 WebGL aur 8 DOM.
 | `aetheria` | Light/cream ya dark hero sections jahan natural ink-in-water look chahiye. |
 | `prism-3d` | Hero sections, 3D product showcases, interactive dark/light canvases. |
 | `brush-reveal` | Interactive dual-image hero portraits (Human ↔ Robot), product X-ray reveals, before/after showcases. |
-| `spotlight` | Character lookbooks, studio product stages, dynamic color-shifting hero backdrops. |
+| `fracture-surface-reveal` | Tactile ripped-paper reveal heroes, before/after scratch cards, editorial posters. |
+| `face-react` | Interactive mascot/character heroes with cheek pinch, blush near lips, and 5-expression morphing. |
 | `depth-carousel` | 3D anime/fashion lookbooks, multi-character showcases, interactive product carousels. |
 | `motion-scrub` | Cursor-tracking 3D/2D avatar heroes, AI-generated character videos, product 360° turntables, scroll-scrubbed scenes. |
-| `scroll-path` | 2D illustrated portfolios, dashed guide-line storytelling journeys, milestone timelines. |
 | `tilt-3d` | Feature cards, pricing cards, portfolio previews, combo cards. |
 | `magnetic` | Primary CTAs, hero buttons, navbar/action buttons. |
 | `pendulum` | Hanging badges, charms, labels, and small decorative elements that should swing and settle. |

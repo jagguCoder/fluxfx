@@ -6,22 +6,18 @@ import { inkEffect } from './effects/webgl/ink';
 import { aetheriaEffect } from './effects/webgl/aetheria';
 import { prism3dEffect } from './effects/webgl/prism3d';
 import { brushRevealEffect } from './effects/webgl/brushReveal';
-import { spotlightEffect } from './effects/webgl/spotlight';
 import { patternEffects } from './effects/webgl/patterns';
-import { feedbackEffects } from './effects/webgl/feedback';
 import { tilt3dEffect } from './effects/dom/tilt3d';
 import { pendulumEffect } from './effects/dom/pendulum';
 import { magneticEffect } from './effects/dom/magnetic';
 import { depthCarouselEffect } from './effects/dom/depthCarousel';
 import { motionScrubEffect } from './effects/dom/motionScrub';
-import { gazeAvatarEffect } from './effects/dom/gazeAvatar';
-import { scrollPathEffect } from './effects/dom/scrollPath';
 import { cardStackEffect } from './effects/dom/cardStack';
 import { cardRevealEffect } from './effects/dom/cardReveal';
 import { typewriterEffect, countUpEffect } from './effects/dom/text';
-import { cursorTrailEffect } from './effects/dom/pointer';
 import { flipCardEffect } from './effects/dom/ui';
 import { fractureSurfaceRevealEffect } from './effects/webgl/fractureSurfaceReveal';
+import { faceReactEffect } from './effects/webgl/faceReact';
 import { compileScene, mountScene } from './core/scene';
 
 engine
@@ -32,24 +28,20 @@ engine
     .register(aetheriaEffect)
     .register(prism3dEffect)
     .register(brushRevealEffect)
-    .register(spotlightEffect)
     .register(tilt3dEffect)
     .register(pendulumEffect)
     .register(magneticEffect)
     .register(depthCarouselEffect)
     .register(motionScrubEffect)
-    .register(gazeAvatarEffect)
-    .register(scrollPathEffect)
     .register(cardStackEffect)
     .register(cardRevealEffect)
     .register(typewriterEffect)
     .register(countUpEffect)
-    .register(cursorTrailEffect)
     .register(flipCardEffect);
 
 patternEffects.forEach((fx) => engine.register(fx));
-feedbackEffects.forEach((fx) => engine.register(fx));
 engine.register(fractureSurfaceRevealEffect);
+engine.register(faceReactEffect);
 
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
@@ -67,6 +59,12 @@ export type {
     DevicePreset,
     DeviceTarget,
     DeviceTargetList,
+    FaceReactCustomZone,
+    FaceReactDeformMode,
+    FaceReactEmotionDetail,
+    FaceReactEmotionState,
+    FaceReactGestureDetail,
+    FaceReactZoneInput,
     FXPlugin,
     FXInstance,
     FXOptions,
@@ -79,10 +77,11 @@ export type {
     PendulumSlide,
     MotionScrubAxis,
     MotionScrubMode,
+    MotionScrubPreset,
     MotionScrubProgressDetail,
+    MotionScrubTouchFallback,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
-    GazeAvatarTouchFallback,
     PrismShape,
     QualityLevel,
     ThemeMode,

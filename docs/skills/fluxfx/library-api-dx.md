@@ -61,34 +61,29 @@ FluxFX.register(plugin: FXPlugin): FluxFX;
 
 ## React / Next.js
 
-The React entry exports components for the 25 effects. Common mappings:
+The React entry exports components for the 20 effects. Common mappings:
 
 | Effect | Component |
 | --- | --- |
 | `aurora` | `Aurora` |
 | `liquid-metal` | `LiquidMetal` |
-| `spotlight` | `Spotlight` |
 | `fluid` | `Fluid` |
 | `ink` | `Ink` |
 | `aetheria` | `Aetheria` |
 | `prism-3d` | `Prism3D` |
 | `brush-reveal` | `BrushReveal` |
+| `fracture-surface-reveal` | `FractureSurfaceReveal` |
+| `face-react` | `FaceReact` |
 | `starfield-warp` | `StarfieldWarp` |
-| `smoke` | `Smoke` |
-| `fire-embers` | `FireEmbers` |
-| `warp-trails` | `WarpTrails` |
 | `tilt-3d` | `TiltCard` |
 | `pendulum` | `Pendulum` / `FluxPendulum` (richer wrapper) |
 | `magnetic` | `Magnetic` |
 | `depth-carousel` | `DepthCarousel` |
 | `motion-scrub` | `MotionScrub` |
-| `gaze-avatar` | `GazeAvatar` |
-| `scroll-path` | `ScrollPath` |
 | `card-stack` | `CardStack` |
 | `card-reveal` | `CardReveal` |
 | `typewriter` | `Typewriter` |
 | `count-up` | `CountUp` |
-| `cursor-trail` | `CursorTrail` |
 | `flip-card` | `FlipCard` |
 
 Components accept common props such as `speed`, `quality`, `colors`/`color1..3`, `bgColor`, theme/device options, and effect-specific props. The React bundle includes `'use client'`; in Next.js App Router, keep FluxFX usage in a Client Component and follow the project’s directive rules.

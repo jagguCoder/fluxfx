@@ -1,8 +1,8 @@
 # FluxFX
 
-> FluxFX is a zero-dependency TypeScript animation library with **12 WebGL2 shader effects** and **13 DOM motion effects** (**25 total**) for HTML, JavaScript, React, Next.js, and Astro. It renders visual effects only; it is not an AI model, agent framework, or AI API.
+> FluxFX is a zero-dependency TypeScript animation library with **10 WebGL2 shader effects** and **10 DOM motion effects** (**20 total**) for HTML, JavaScript, React, Next.js, and Astro. It renders visual effects only; it is not an AI model, agent framework, or AI API.
 
-Version: 0.1.8  
+Version: 0.1.9  
 Package: `@votax572002/fluxfx`  
 Repository: https://github.com/jagguCoder/fluxfx  
 Documentation: https://fluxfx.votax.website/  
@@ -75,42 +75,37 @@ export function Hero() {
 
 In Next.js App Router, keep FluxFX usage in a Client Component. React components and `useFX` clean up on unmount and are designed to be StrictMode-safe.
 
-## Effects (25)
+## Effects (20)
 
-### WebGL2 (12)
+### WebGL2 (10)
 
 - `aurora`: domain-warped FBM aurora ribbons and cursor-reactive gradients.
 - `liquid-metal`: procedural metallic heightfield with Blinn-Phong specular and Fresnel chrome.
-- `spotlight`: studio cyclorama radial spotlight with palette transitions.
 - `fluid`: ping-pong FBO Navier-Stokes fluid velocity/dye simulation with vorticity and splashes.
 - `ink`: pigment dispersion, curl tendrils, and subtle refraction.
 - `aetheria`: ink ribbons with Beer-Lambert absorption on light surfaces and luminous glow on dark surfaces.
 - `prism-3d`: raymarched SDF sculpture (`prism`, `torus`, `orb`) with studio lighting and cursor orbit.
-- `brush-reveal`: dual-image cursor brush dissolve (`baseImage` ↔ `revealImage`) with organic edge noise and a self-healing trail.
+- `brush-reveal`: dual-image cursor brush dissolve/blob/split reveal (`baseImage` ↔ `revealImage`) with organic edge noise and optional persistent scratch mode.
+- `fracture-surface-reveal`: two-pass float FBO ripped-paper tear reveal with fibrous cellulose pulp and Sobel Eikonal healing.
+- `face-react`: WebGL2 soft-body cheek pinch, 120Hz jelly recoil, subsurface blush, and 5-expression Face-Core morphing.
 - `starfield-warp`: procedural layered starfield with twinkle, warp, and scroll shift.
-- `smoke`: FBO smoke/mist with rise, turbulence, dissipation, and mouse interaction.
-- `fire-embers`: FBO fire/embers with heat, sparks, turbulence, and decay.
-- `warp-trails`: FBO velocity streaks and neon warp trails.
 
-### DOM (13)
+### DOM (10)
 
 - `tilt-3d`: pointer-tracked CSS 3D card tilt with optional glare and scale.
-- `pendulum`: damped physics swing with configurable anchor, length, gravity, damping, slides, and badge.
+- `pendulum`: 120Hz nonlinear physics swing & Hero Q&A Wipe with configurable anchor, gravity, slides, and badge.
 - `magnetic`: subtle cursor pull for CTAs and buttons.
 - `depth-carousel`: 3D curved character/card carousel with pointer parallax, focus zoom, and active index.
-- `motion-scrub`: cursor/scroll video or sprite frame scrubber with `ImageBitmap` atlas pre-decode, damping, optional chroma key, and idle sleep.
-- `gaze-avatar`: cursor-following avatar poses from sprite grids or pose images, with smoothing, deadzone, zones, and touch fallback.
-- `scroll-path`: progressive scroll-drawn solid/dashed SVG guide path with waypoint triggers.
+- `motion-scrub`: universal 120Hz biomechanical gaze & 360° product video/sprite frame scrubber with `ImageBitmap` atlas pre-decode and idle sleep.
 - `card-stack`: scroll-driven sticky card stack with optional tabs, offsets, scale steps, and opacity steps.
 - `card-reveal`: hover/tap reveal panel and media slide.
 - `typewriter`: typing, scramble, and caret text effects.
 - `count-up`: animated numbers with locale, decimals, and duration options.
-- `cursor-trail`: pointer trail with dots/blob/particle variants.
 - `flip-card`: 3D flip card on hover or click.
 
 ## Local documentation coverage
 
-Detailed local effect pages exist for 16 effects:
+Detailed local effect pages exist in `docs/effects/`:
 
 - [aetheria](effects/aetheria.md)
 - [aurora](effects/aurora.md)
@@ -119,26 +114,21 @@ Detailed local effect pages exist for 16 effects:
 - [ink](effects/ink.md)
 - [liquid-metal](effects/liquid-metal.md)
 - [prism-3d](effects/prism-3d.md)
-- [spotlight](effects/spotlight.md)
 - [card-stack](effects/card-stack.md)
 - [depth-carousel](effects/depth-carousel.md)
-- [gaze-avatar](effects/gaze-avatar.md)
 - [magnetic](effects/magnetic.md)
 - [motion-scrub](effects/motion-scrub.md)
 - [pendulum](effects/pendulum.md)
-- [scroll-path](effects/scroll-path.md)
 - [tilt-3d](effects/tilt-3d.md)
 
-The remaining 9 are documented on the public site:
+All 20 effects have interactive playgrounds on the public docs site, including:
 
+- [fracture-surface-reveal](https://fluxfx.votax.website/docs/effects/fracture-surface-reveal/)
+- [face-react](https://fluxfx.votax.website/docs/effects/face-react/)
 - [starfield-warp](https://fluxfx.votax.website/docs/effects/starfield-warp/)
-- [smoke](https://fluxfx.votax.website/docs/effects/smoke/)
-- [fire-embers](https://fluxfx.votax.website/docs/effects/fire-embers/)
-- [warp-trails](https://fluxfx.votax.website/docs/effects/warp-trails/)
 - [card-reveal](https://fluxfx.votax.website/docs/effects/card-reveal/)
 - [typewriter](https://fluxfx.votax.website/docs/effects/typewriter/)
 - [count-up](https://fluxfx.votax.website/docs/effects/count-up/)
-- [cursor-trail](https://fluxfx.votax.website/docs/effects/cursor-trail/)
 - [flip-card](https://fluxfx.votax.website/docs/effects/flip-card/)
 
 The effect catalog currently describes 16 effects. When adding the missing local pages, update `effects/_catalog.md` and `manifest.json` together.
@@ -148,7 +138,7 @@ The effect catalog currently describes 16 effects. When adding the missing local
 - `FluxEngine` manages plugins (`register`), scanning (`init`/`scan`), imperative mounting (`apply`), hot updates (`update`), teardown (`destroyAll`), and telemetry (`getStats`).
 - One shared `Ticker` drives active effects and sleeps when hidden or settled.
 - WebGL effects use `WebGLQuad` and raw WebGL2. Supported effects run on an `OffscreenCanvas` worker when available, with a main-thread fallback.
-- `fluid`, `ink`, `aetheria`, `brush-reveal`, `smoke`, `fire-embers`, and `warp-trails` use feedback/ping-pong rendering.
+- `fluid`, `ink`, `aetheria`, `brush-reveal`, and `fracture-surface-reveal` use feedback/ping-pong rendering.
 - `DynamicResolution` and `PerformanceGuard` adapt resolution/frame pacing under frame drops. Context budgets and viewport pausing limit GPU cost.
 - The documented ambient/interaction pacing targets are 30/60 FPS with a short interaction boost. Treat these as design targets, not guarantees; actual FPS depends on device, browser, effect, scene, and quality.
 - `getStats()` reports mounted/visible/paused effects, active loops, registered plugins, WebGL contexts, FPS, frame time, reduced-motion state, and protection tier/label.

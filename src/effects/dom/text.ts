@@ -71,10 +71,11 @@ export const typewriterEffect: FXPlugin = {
         };
 
         const setupDom = () => {
+            el.setAttribute('aria-label', cfg.text);
             el.textContent = '';
             textNode = document.createTextNode('');
             el.appendChild(textNode);
-            if (cfg.cursor) {
+            if (cfg.cursor && !reduced) {
                 const caret = document.createElement('span');
                 caret.textContent = cfg.cursorChar;
                 caret.setAttribute('aria-hidden', 'true');
@@ -97,12 +98,15 @@ export const typewriterEffect: FXPlugin = {
             render(cfg.text);
         };
 
+        let pausedMidStep = false;
+
         const step = () => {
             if (destroyed) return;
             if (paused) {
-                timer = window.setTimeout(step, 60);
+                pausedMidStep = true;
                 return;
             }
+            pausedMidStep = false;
             if (index >= cfg.text.length) {
                 finish();
                 if (cfg.loop && !reduced) {
@@ -184,6 +188,10 @@ export const typewriterEffect: FXPlugin = {
             },
             resume() {
                 paused = false;
+                if (pausedMidStep && !destroyed && !reduced) {
+                    pausedMidStep = false;
+                    timer = window.setTimeout(step, cfg.speed);
+                }
             },
             destroy() {
                 destroyed = true;
@@ -212,10 +220,11 @@ interface CountConfig {
     respectReducedMotion: boolean;
 }
 
-function readCountConfig(options: FXOptions, el: HTMLElement): CountConfig {
+function readCountConfig(options: FXOptions, el: HTMLElement, fallbackText?: string): CountConfig {
     const selector = domStr(options, 'selector', '');
     const target = selector ? (el.querySelector<HTMLElement>(selector) ?? el) : el;
-    const parsed = Number(String(target.textContent ?? '').replace(/[^0-9.-]/g, ''));
+    const rawNum = String(fallbackText ?? target.textContent ?? '').replace(/[^0-9.-]/g, '');
+    const parsed = rawNum.trim() !== '' ? Number(rawNum) : NaN;
     const trigger = domStr(options, 'trigger', 'visible');
     return {
         selector,
@@ -339,7 +348,7 @@ export const countUpEffect: FXPlugin = {
                 if (t >= 1) finish();
             },
             setOptions(next) {
-                cfg = readCountConfig(next, el);
+                cfg = readCountConfig(next, el, originalText);
                 reduced = shouldReduceMotion(next);
                 setup();
             },

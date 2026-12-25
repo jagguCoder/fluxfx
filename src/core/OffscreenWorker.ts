@@ -396,11 +396,21 @@ function uploadCustomTexture(name, unit, bitmap, w, h) {
   }
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+  // WebGL2 trilinear mipmaps + anisotropic filtering keeps downscaled WP photos native-<img> crisp!
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const aniso =
+    gl.getExtension('EXT_texture_filter_anisotropic') ||
+    gl.getExtension('MOZ_EXT_texture_filter_anisotropic') ||
+    gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+  if (aniso) {
+    const maxAniso = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+    gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+  }
   gl.bindTexture(gl.TEXTURE_2D, null);
   if (bitmap && typeof bitmap.close === 'function') bitmap.close();
 
@@ -708,7 +718,8 @@ self.onmessage = function(e) {
       activeFps = msg.activeFps || ACTIVE_FPS;
       minScale = msg.minDpr;
       baseDpr = msg.maxDpr;
-      dprScale = baseDpr;
+      dynamicRes = minScale < baseDpr;
+      dprScale = Math.min(baseDpr, Math.max(minScale, dprScale));
       if (typeof msg.feedbackMaxDim === 'number') {
         feedbackMaxDim = msg.feedbackMaxDim;
       }
