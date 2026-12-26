@@ -70,7 +70,14 @@ export const typewriterEffect: FXPlugin = {
             return out;
         };
 
+        const origMinHeight = el.style.minHeight;
+
         const setupDom = () => {
+            // Lock intrinsic height before replacing SSR text so typewriter never causes CLS
+            const rect = el.getBoundingClientRect();
+            if (rect.height > 0 && !origMinHeight) {
+                el.style.minHeight = `${Math.ceil(rect.height)}px`;
+            }
             el.setAttribute('aria-label', cfg.text);
             el.textContent = '';
             textNode = document.createTextNode('');
@@ -131,7 +138,14 @@ export const typewriterEffect: FXPlugin = {
                 finish();
                 return;
             }
-            timer = window.setTimeout(step, cfg.startDelay);
+            // Wait for startDelay BEFORE clearing SSR text so headings NEVER blank out at clock 0
+            timer = window.setTimeout(() => {
+                if (destroyed) return;
+                setupDom();
+                ensureCaretKeyframes();
+                render('');
+                step();
+            }, cfg.startDelay);
         };
 
         const build = () => {
@@ -140,13 +154,13 @@ export const typewriterEffect: FXPlugin = {
             observer = null;
             index = 0;
             running = false;
-            setupDom();
-            ensureCaretKeyframes();
-            render('');
+            textNode = null;
+            el.setAttribute('aria-label', cfg.text);
             if (reduced) {
-                finish();
+                el.textContent = cfg.text;
                 return;
             }
+            // Instant Native Markup Render: keep SSR text visible until actually triggered (never act as a hiding gate)
             if (cfg.trigger === 'visible' && typeof IntersectionObserver !== 'undefined') {
                 observer = new IntersectionObserver(
                     (entries) => {
@@ -198,6 +212,7 @@ export const typewriterEffect: FXPlugin = {
                 clearTimer();
                 observer?.disconnect();
                 rmq?.removeEventListener('change', onReducedChange);
+                el.style.minHeight = origMinHeight;
                 el.textContent = originalText;
             },
         };
@@ -281,10 +296,14 @@ export const countUpEffect: FXPlugin = {
             target.textContent = format(v);
         };
 
+        const origFontVar = target.style.fontVariantNumeric;
+
         const begin = () => {
             if (running || done) return;
             running = true;
             elapsed = 0;
+            if (!origFontVar) target.style.fontVariantNumeric = 'tabular-nums';
+            setValue(cfg.from);
             wake?.();
         };
 
@@ -306,7 +325,7 @@ export const countUpEffect: FXPlugin = {
                 finish();
                 return;
             }
-            setValue(cfg.from);
+            // Never reset SSR metric to 0 before visible/active trigger (preserves instant native markup)
             if (cfg.trigger === 'load') {
                 begin();
             } else if (typeof IntersectionObserver !== 'undefined') {
@@ -369,6 +388,7 @@ export const countUpEffect: FXPlugin = {
                 wake = null;
                 observer?.disconnect();
                 rmq?.removeEventListener('change', onReducedChange);
+                target.style.fontVariantNumeric = origFontVar;
                 target.textContent = originalText;
             },
         };

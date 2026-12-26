@@ -15,6 +15,8 @@ let survivalPaused = false;
 let reducedMotion = false;
 let contextLost = false;
 let needsResize = false;
+let readyTextureName = null;
+let notifiedReady = false;
 
 const AMBIENT_FPS = 30;
 const ACTIVE_FPS = 60;
@@ -470,6 +472,16 @@ function drawFrame() {
   bindCustomTextures(displayProgram, displayLocs);
   bindCommonUniforms(displayProgram, displayLocs, canvas.width, canvas.height);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if (!notifiedReady) {
+    const texReady =
+      !readyTextureName ||
+      (customTextures.has(readyTextureName) && (customUniforms.get(readyTextureName + 'Ready') || 0) >= 0.5);
+    if (texReady) {
+      notifiedReady = true;
+      self.postMessage({ type: 'ready', uBaseTexReady: true });
+    }
+  }
 }
 
 function updateDynamicRes(delta, now) {
@@ -654,6 +666,8 @@ self.onmessage = function(e) {
         ambientFps = msg.ambientFps || AMBIENT_FPS;
         activeFps = msg.activeFps || ACTIVE_FPS;
         survivalPaused = !!msg.survivalPaused;
+        readyTextureName = msg.readyTextureName || null;
+        notifiedReady = false;
         savedVertexSrc = msg.vertexShader;
         savedFragmentSrc = msg.fragmentShader;
         savedFeedbackSrc = msg.feedbackShader || null;
@@ -815,7 +829,9 @@ self.onmessage = function(e) {
     case 'texture':
       uploadCustomTexture(msg.name, msg.unit, msg.bitmap, msg.width, msg.height);
       boostInteraction(600);
-      if (reducedMotion && !contextLost) drawFrame();
+      if (!contextLost && (reducedMotion || pausedByHost || !notifiedReady || msg.name === readyTextureName)) {
+        drawFrame();
+      }
       break;
     case 'clearTexture': {
       const existingTex = customTextures.get(msg.name);

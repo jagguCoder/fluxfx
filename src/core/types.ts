@@ -92,6 +92,8 @@ export interface DeviceOptions {
     media?: string;
 }
 
+export type DeferMode = 'auto' | 'idle' | 'visible' | 'hydration' | false;
+
 export interface PerformanceOptions {
     /** Enable adaptive DPR scaling when FPS drops (default: true) */
     dynamicResolution?: boolean;
@@ -107,6 +109,27 @@ export interface PerformanceOptions {
     respectReducedMotion?: boolean;
     /** Track container scroll progress (uScroll) and velocity (uScrollVel) (default: false) */
     trackScroll?: boolean;
+    /**
+     * LCP-zero-impact deferred mount strategy (default: 'auto').
+     * - 'auto': defers above-the-fold mounts until hydration + first paint settle, and defers below-the-fold mounts until visible in viewport.
+     * - 'hydration': waits for hydration & first paint settle + idle before mounting.
+     * - 'idle': waits for requestIdleCallback (or setTimeout fallback).
+     * - 'visible': waits strictly until element intersects viewport.
+     * - false: mounts synchronously (opt-out).
+     */
+    defer?: DeferMode;
+    /** Shorthand opt-out for deferred mounting (equivalent to defer: false) */
+    eager?: boolean;
+    /** Max idle timeout in ms before a deferred mount executes (default: 180) */
+    deferTimeout?: number;
+    /** Enable dual-state progressive layering (canvas overlays smoothly after uBaseTexReady; default: true) */
+    progressive?: boolean;
+    /** Automatically expose configured texture URLs to <link rel="preload" as="image"> hints (default: true) */
+    preload?: boolean;
+    /** Mark primary texture as high-priority LCP candidate (fetchpriority="high"; default: false) */
+    priority?: boolean;
+    /** Render a native SSR fallback <img> / unclipped slotA in React wrappers (default: true) */
+    nativeFallback?: boolean;
     /** Target specific device class: 'all' | 'desktop' | 'mobile' | 'tablet' (default: 'all') */
     device?: DeviceTarget;
     /** Minimum viewport width in px required to mount/run the effect */

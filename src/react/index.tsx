@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { FluxFX, type FXOptions } from '../index';
+import {
+    FluxFX,
+    extractTexturePreloads,
+    type DeferMode,
+    type FXOptions,
+    type FluxPreloadAsset,
+} from '../index';
 import type {
     DevicePreset,
     DeviceTarget,
@@ -78,7 +84,75 @@ function shallowValuesEqual(a: unknown, b: unknown): boolean {
     return false;
 }
 
-export { FluxFX };
+export { FluxFX, extractTexturePreloads };
+export type { FluxPreloadAsset };
+
+/**
+ * Pre-discoverable SSR texture preload component.
+ * Renders `<link rel="preload" as="image" ... />` tags (automatically hoisted to `<head>`
+ * in React 19 / Next.js App Router) so the browser preload scanner fetches primary baseSrc
+ * textures simultaneously with Critical CSS.
+ */
+export function FluxPreload({
+    priority = true,
+    ...options
+}: Partial<FXOptions> & { priority?: boolean }) {
+    const assets = extractTexturePreloads(options, priority);
+    if (assets.length === 0) return null;
+    return React.createElement(
+        React.Fragment,
+        null,
+        ...assets.map((asset) =>
+            React.createElement('link', {
+                key: asset.href,
+                rel: 'preload',
+                as: 'image',
+                href: asset.href,
+                fetchPriority: asset.fetchpriority,
+            })
+        )
+    );
+}
+
+function resolveObjectPosition(pos?: ImagePosition): string {
+    if (pos === 'top') return 'center top';
+    if (pos === 'bottom') return 'center bottom';
+    return 'center center';
+}
+
+function renderSsrFallbackImg(
+    src: string | undefined,
+    fit: ImageFitMode,
+    position: ImagePosition,
+    priority?: boolean
+): React.ReactElement | null {
+    if (!src || !src.trim()) return null;
+    return React.createElement('img', {
+        'data-fx-lcp-fallback': 'true',
+        src: src.trim(),
+        alt: '',
+        'aria-hidden': true,
+        decoding: 'async',
+        fetchPriority: priority ? 'high' : undefined,
+        draggable: false,
+        style: {
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: fit,
+            objectPosition: resolveObjectPosition(position),
+            pointerEvents: 'none',
+            zIndex: 0,
+            display: 'block',
+        },
+    });
+}
+
+function withRelativePosition(style?: React.CSSProperties): React.CSSProperties {
+    if (style && style.position) return style;
+    return { position: 'relative', ...style };
+}
 
 export function useFX<T extends HTMLElement = HTMLDivElement>(
     effect: string | string[],
@@ -160,6 +234,18 @@ export interface DeviceTargetingProps {
     disableOnDesktop?: boolean;
     /** Viewport breakpoint in px (default: 768) */
     mobileBreakpoint?: number;
+    /** LCP-zero-impact deferred mount strategy (default: 'auto') */
+    defer?: DeferMode;
+    /** Opt-out of deferred mounting (mount synchronously inside useEffect) */
+    eager?: boolean;
+    /** Dual-state progressive overlay reveal after hydration & uBaseTexReady (default: true) */
+    progressive?: boolean;
+    /** Expose configured texture URLs to <link rel="preload" as="image"> (default: true) */
+    preload?: boolean;
+    /** Mark primary texture as high-priority LCP candidate (fetchpriority="high") */
+    priority?: boolean;
+    /** Render an instant native SSR fallback <img> or unclipped slotA at clock 0 (default: true) */
+    nativeFallback?: boolean;
 }
 
 function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
@@ -172,6 +258,12 @@ function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
         disableOnMobile,
         disableOnDesktop,
         mobileBreakpoint,
+        defer,
+        eager,
+        progressive,
+        preload,
+        priority,
+        nativeFallback,
         // Strip React 19 `ref` from domRest so external refs never overwrite useFX's internal ref
         ref: externalRef,
         ...domRest
@@ -186,6 +278,12 @@ function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
             disableOnMobile,
             disableOnDesktop,
             mobileBreakpoint,
+            defer,
+            eager,
+            progressive,
+            preload,
+            priority,
+            nativeFallback,
         },
         externalRef,
         domRest,
@@ -874,7 +972,19 @@ export function BrushReveal({
         disabled
     );
 
-    return React.createElement(as, { ref, ...domRest }, children);
+    const primarySrc = topSrc ?? baseSrc ?? baseImage;
+    const fallbackEl =
+        deviceOpts.nativeFallback !== false
+            ? renderSsrFallbackImg(primarySrc, fit, position, deviceOpts.priority)
+            : null;
+    const containerStyle = fallbackEl ? withRelativePosition(domRest.style) : domRest.style;
+
+    return React.createElement(
+        as,
+        { ref, ...domRest, style: containerStyle },
+        fallbackEl,
+        children
+    );
 }
 
 export interface FractureSurfaceRevealProps extends WebGLCommonProps {
@@ -1009,7 +1119,19 @@ export function FractureSurfaceReveal({
         disabled
     );
 
-    return React.createElement(as, { ref, ...domRest }, children);
+    const primarySrc = baseSrc ?? baseImage ?? topSrc;
+    const fallbackEl =
+        deviceOpts.nativeFallback !== false
+            ? renderSsrFallbackImg(primarySrc, fit, position, deviceOpts.priority)
+            : null;
+    const containerStyle = fallbackEl ? withRelativePosition(domRest.style) : domRest.style;
+
+    return React.createElement(
+        as,
+        { ref, ...domRest, style: containerStyle },
+        fallbackEl,
+        children
+    );
 }
 
 export interface FaceReactProps extends WebGLCommonProps {
@@ -1174,7 +1296,19 @@ export function FaceReact({
         };
     }, [ref]);
 
-    return React.createElement(as, { ref, ...domRest }, children);
+    const primarySrc = src ?? baseSrc;
+    const fallbackEl =
+        deviceOpts.nativeFallback !== false
+            ? renderSsrFallbackImg(primarySrc, fit, position, deviceOpts.priority)
+            : null;
+    const containerStyle = fallbackEl ? withRelativePosition(domRest.style) : domRest.style;
+
+    return React.createElement(
+        as,
+        { ref, ...domRest, style: containerStyle },
+        fallbackEl,
+        children
+    );
 }
 
 export interface DepthCarouselProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
@@ -1709,9 +1843,58 @@ export function FluxPendulum({
         disabled
     );
 
+    // Instant Native Markup Render: render Slide 0 unclipped in SSR HTML as slotA when no custom children exist
+    let ssrSlotA: React.ReactElement | null = null;
+    if (deviceOpts.nativeFallback !== false && !children && slides) {
+        const firstSlide = Array.isArray(slides) ? slides[0] : undefined;
+        if (firstSlide && firstSlide.q) {
+            ssrSlotA = React.createElement(
+                'div',
+                {
+                    'data-flux-base': '',
+                    'data-flux-ssr-slot': 'base',
+                    className: firstSlide.qClass
+                        ? `flux-pendulum-layer flux-pendulum-base ${firstSlide.qClass}`
+                        : 'flux-pendulum-layer flux-pendulum-base',
+                    style: {
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '28px',
+                        boxSizing: 'border-box',
+                        clipPath: 'none',
+                        background: firstSlide.qBg,
+                        color: firstSlide.qColor,
+                    },
+                },
+                React.createElement(
+                    'div',
+                    {
+                        className: 'flux-pendulum-text',
+                        style: {
+                            margin: 0,
+                            textAlign: 'center',
+                            maxWidth: '86%',
+                            lineHeight: 0.96,
+                            fontWeight: 800,
+                            letterSpacing: '-0.03em',
+                            fontSize: 'var(--flux-title-size, clamp(2rem, 7vw, 5.2rem))',
+                        },
+                    },
+                    firstSlide.q
+                )
+            );
+        }
+    }
+
+    const containerStyle = ssrSlotA ? withRelativePosition(domRest.style) : domRest.style;
+
     return React.createElement(
         as,
-        { ref: mergeRefs(ref, externalRef), ...domRest },
+        { ref: mergeRefs(ref, externalRef), ...domRest, style: containerStyle },
+        ssrSlotA,
         children,
         isReactBadge
             ? React.createElement('div', { 'data-flux-badge': '' }, badge as React.ReactNode)

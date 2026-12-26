@@ -1,3 +1,4 @@
+import { discoverElementTextureHints } from '../../core/lcp';
 import { WebGLQuad, type WebGLQuadOptions } from '../../core/webGLQuad';
 import { resolveBgUniforms } from './factory';
 import type {
@@ -586,6 +587,10 @@ export const faceReactEffect: FXPlugin = {
     name: 'face-react',
     mount(el: HTMLElement, rawOptions: FXOptions): FXInstance {
         let mergedOptions: FXOptions = { ...rawOptions };
+        const domHints = discoverElementTextureHints(el);
+        if (!mergedOptions.src && !mergedOptions.baseSrc && !mergedOptions.baseImage && !mergedOptions.image && domHints.primarySrc) {
+            mergedOptions.src = domHints.primarySrc;
+        }
         let cfg = parseConfig(mergedOptions);
 
         const prevTouchAction = el.style.touchAction;
@@ -608,14 +613,26 @@ export const faceReactEffect: FXPlugin = {
                 preloadedStateUrls.add(url);
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
+                img.decoding = 'async';
                 img.src = url;
             }
         };
 
         const probeMediaSize = (url: string) => {
             if (!url || typeof Image === 'undefined') return;
+            // Reuse already-rendered native SSR <img> dimensions when available (zero redundant download)
+            const nativeImg = domHints.fallbackImgs[0];
+            if (nativeImg && nativeImg.complete && nativeImg.naturalWidth > 0) {
+                const nativeSrc = nativeImg.getAttribute('src')?.trim() || nativeImg.currentSrc || '';
+                if (nativeSrc && (nativeSrc === url || nativeImg.currentSrc.endsWith(url))) {
+                    mediaW = nativeImg.naturalWidth;
+                    mediaH = nativeImg.naturalHeight;
+                    return;
+                }
+            }
             const img = new Image();
             img.crossOrigin = 'anonymous';
+            img.decoding = 'async';
             img.onload = () => {
                 if (img.naturalWidth > 0 && img.naturalHeight > 0) {
                     mediaW = img.naturalWidth;
@@ -678,6 +695,10 @@ export const faceReactEffect: FXPlugin = {
             trackScroll: false,
             offscreen: false,
             dynamicResolution: false,
+            deferGpu: rawOptions.eager ? false : (rawOptions.defer !== false),
+            progressive: rawOptions.progressive ?? true,
+            readyTexture: 'uBaseTex',
+            fallbackElements: domHints.fallbackImgs,
             maxDpr: typeof rawOptions.maxDpr === 'number' ? rawOptions.maxDpr : 2.0,
             pauseWhenHidden: rawOptions.pauseWhenHidden ?? true,
             respectReducedMotion: c.respectReducedMotion,

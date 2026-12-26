@@ -1,4 +1,5 @@
 import { DEFAULT_VERTEX_SHADER } from '../../core/ShaderCache';
+import { discoverElementTextureHints } from '../../core/lcp';
 import { WebGLQuad, type WebGLQuadOptions } from '../../core/webGLQuad';
 import { resolveEffectColors, resolveBgUniforms } from './factory';
 import { GLSL_NOISE, optBool, optNum, optStr } from './helpers';
@@ -386,10 +387,11 @@ function firstString(options: FXOptions, ...keys: string[]): string {
   return '';
 }
 
-function resolveTextures(options: FXOptions): Record<string, string> {
+function resolveTextures(options: FXOptions, el?: HTMLElement): Record<string, string> {
+  const hints = el ? discoverElementTextureHints(el) : null;
   return {
-    uBaseTex: firstString(options, 'baseSrc', 'topSrc', 'baseImage', 'image'),
-    uRevealTex: firstString(options, 'revealSrc', 'bottomSrc', 'revealImage'),
+    uBaseTex: firstString(options, 'baseSrc', 'topSrc', 'baseImage', 'image') || (hints?.primarySrc ?? ''),
+    uRevealTex: firstString(options, 'revealSrc', 'bottomSrc', 'revealImage') || (hints?.revealSrc ?? ''),
     uDepthTex: firstString(options, 'depthMap', 'depthSrc'),
   };
 }
@@ -429,12 +431,20 @@ function resolveUniforms(options: FXOptions): Record<string, UniformValue> {
   };
 }
 
-function buildQuadOptions(options: FXOptions): WebGLQuadOptions {
+function buildQuadOptions(
+  options: FXOptions,
+  el?: HTMLElement,
+  fallbackElements?: HTMLElement[]
+): WebGLQuadOptions {
   return {
     fragmentShader: FRACTURE_DISPLAY,
     feedbackShader: FRACTURE_FEEDBACK,
     feedbackFloat: true,
     feedbackScale: 0.5,
+    deferGpu: options.eager ? false : (options.defer !== false),
+    progressive: options.progressive ?? true,
+    readyTexture: 'uBaseTex',
+    fallbackElements,
     speed: typeof options.speed === 'number' ? options.speed : 1.0,
     quality: (options.quality as 'low' | 'medium' | 'high') ?? 'medium',
     colors: resolveEffectColors(options, ['#f2efe7', '#d8d4cb', '#090b10']),
@@ -445,7 +455,7 @@ function buildQuadOptions(options: FXOptions): WebGLQuadOptions {
       uSeedPeek: 0,
       uSuppressStamp: 0,
     },
-    textures: resolveTextures(options),
+    textures: resolveTextures(options, el),
     theme: options.theme,
     lightColors: options.lightColors,
     darkColors: options.darkColors,
@@ -473,8 +483,18 @@ const INTERACTIVE_OVERLAY_SEL =
 export const fractureSurfaceRevealEffect: FXPlugin = {
   name: 'fracture-surface-reveal',
   mount(el, options) {
+    const hints = discoverElementTextureHints(el);
+    // Keep any SSR base <img> visible until uBaseTexReady === 1.0 & first WebGL frame renders;
+    // keep any hidden reveal <img> unobtrusive underneath so only the base LCP image paints on clock 0.
+    const savedRevealOp = new Map<HTMLElement, string>();
+    for (let i = 0; i < hints.revealImgs.length; i++) {
+      const rImg = hints.revealImgs[i];
+      savedRevealOp.set(rImg, rImg.style.opacity);
+      rImg.style.opacity = '0';
+      rImg.style.pointerEvents = 'none';
+    }
     const quad = new WebGLQuad(el, {
-      ...buildQuadOptions(options),
+      ...buildQuadOptions(options, el, hints.fallbackImgs),
       vertexShader: DEFAULT_VERTEX_SHADER,
     });
     el.classList.add('fxp-gl-active');
@@ -622,7 +642,7 @@ export const fractureSurfaceRevealEffect: FXPlugin = {
         currentOptions = { ...currentOptions, ...next };
         const nextPeek = Math.max(0, Math.min(1, optNum(currentOptions, 'initialTear', 0)));
         quad.updateOptions({
-          ...buildQuadOptions(currentOptions),
+          ...buildQuadOptions(currentOptions, el, hints.fallbackImgs),
           vertexShader: DEFAULT_VERTEX_SHADER,
         });
         if (nextPeek !== prevPeek && nextPeek > 0.01) {
@@ -654,6 +674,11 @@ export const fractureSurfaceRevealEffect: FXPlugin = {
         el.removeEventListener('pointerdown', onPointerDown);
         el.removeEventListener('pointermove', onPointerMove);
         el.removeEventListener('pointerleave', onPointerLeave);
+        savedRevealOp.forEach((op, img) => {
+          img.style.opacity = op;
+          img.style.pointerEvents = '';
+        });
+        savedRevealOp.clear();
         quad.destroy();
       },
     };

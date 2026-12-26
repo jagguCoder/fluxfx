@@ -1,13 +1,19 @@
-import { FluxFX } from '../index';
+import {
+    FluxFX,
+    extractTexturePreloads,
+    injectPreloadLinks,
+    renderPreloadLinkTags,
+    type FluxPreloadAsset,
+} from '../index';
 import { defineFluxElements } from '../elements/pendulumElement';
 
 let astroBound = false;
 let domReadyBound = false;
 
 /**
- * SSR-safe Astro bootstrapper.
+ * SSR-safe Astro bootstrapper (LCP-zero-impact).
  * - Registers <flux-pendulum> custom element (zero React required)
- * - Scans [data-fx] elements on initial load & Astro <ClientRouter /> page-load
+ * - Scans [data-fx] elements asynchronously via FluxFX's hydration/visibility-deferred scheduler
  * - Destroys only non-persisted effects on astro:before-swap (protects transition:persist)
  */
 export function initFluxAstro(): void {
@@ -46,4 +52,11 @@ export function initFluxAstro(): void {
     }
 }
 
-export { FluxFX, defineFluxElements };
+export {
+    FluxFX,
+    defineFluxElements,
+    extractTexturePreloads,
+    injectPreloadLinks,
+    renderPreloadLinkTags,
+};
+export type { FluxPreloadAsset };

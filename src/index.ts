@@ -19,6 +19,12 @@ import { flipCardEffect } from './effects/dom/ui';
 import { fractureSurfaceRevealEffect } from './effects/webgl/fractureSurfaceReveal';
 import { faceReactEffect } from './effects/webgl/faceReact';
 import { compileScene, mountScene } from './core/scene';
+import {
+    extractTexturePreloads,
+    injectPreloadLinks,
+    renderPreloadLinkTags,
+    scheduleAfterHydration,
+} from './core/lcp';
 
 engine
     .register(auroraEffect)
@@ -46,6 +52,13 @@ engine.register(faceReactEffect);
 export const FluxFX: FluxEngine = engine;
 export { FluxEngine };
 export { compileScene, mountScene };
+export {
+    extractTexturePreloads,
+    injectPreloadLinks,
+    renderPreloadLinkTags,
+    scheduleAfterHydration,
+};
+export type { FluxPreloadAsset } from './core/lcp';
 export type { FluxScene, SceneEffect, SceneEffectName, SceneOperation } from './core/scene';
 export type { FluxStats } from './core/Engine';
 export { WebGLQuad } from './core/webGLQuad';
@@ -55,6 +68,7 @@ export type {
     BrushRevealOptions,
     CardRevealOptions,
     CardStackOptions,
+    DeferMode,
     DeviceOptions,
     DevicePreset,
     DeviceTarget,

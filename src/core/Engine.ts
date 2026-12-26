@@ -1,11 +1,18 @@
 import { performanceGuard, type ProtectionLabel, type ProtectionTier } from './PerformanceGuard';
 import { Ticker } from './Ticker';
 import {
+    extractTexturePreloads,
+    injectPreloadLinks,
+    isElementNearViewport,
+    scheduleAfterHydration,
+    scheduleIdleTask,
+} from './lcp';
+import {
     getDefaultPendingMaxWebGL,
     getWebGLBridge,
     setMaxWebGLContextsBridge,
 } from './webglRegistry';
-import type { DevicePreset, FXInstance, FXOptions, FXPlugin } from './types';
+import type { DeferMode, DevicePreset, FXInstance, FXOptions, FXPlugin } from './types';
 
 const DEVICE_QUERIES: Record<Exclude<DevicePreset, 'all'>, string> = {
     mobile: '(max-width: 767px)',
@@ -38,12 +45,15 @@ interface ActiveEntry {
     options: FXOptions;
     visible: boolean;
     faulted: boolean;
+    pendingMount: boolean;
+    cancelDeferred: (() => void) | null;
     unobserve: (() => void) | null;
     destroy: () => void;
 }
 
 export interface FluxStats {
     mounted: number;
+    deferred: number;
     visible: number;
     pausedEffects: number;
     activeLoops: number;
@@ -125,8 +135,100 @@ export class FluxEngine {
         );
     }
 
+    private resolveDeferMode(options: FXOptions): DeferMode {
+        if (options.eager === true || options.defer === false) return false;
+        const raw = options.defer;
+        if (raw === 'idle' || raw === 'visible' || raw === 'hydration' || raw === 'auto') {
+            return raw;
+        }
+        return 'auto';
+    }
+
+    private cancelEntryDeferred(entry: ActiveEntry): void {
+        if (entry.cancelDeferred) {
+            entry.cancelDeferred();
+            entry.cancelDeferred = null;
+        }
+        entry.pendingMount = false;
+    }
+
+    private scheduleEntryMount(entry: ActiveEntry): void {
+        if (entry.instance || entry.pendingMount) return;
+        const mode = this.resolveDeferMode(entry.options);
+
+        // Expose above-the-fold / priority texture URLs immediately to <link rel="preload"> so browser
+        // fetches them in parallel with Critical CSS without wasting bandwidth on below-the-fold images.
+        if (entry.options.preload !== false && typeof document !== 'undefined') {
+            const near = isElementNearViewport(entry.el, 120);
+            if (near || entry.options.priority === true) {
+                const preloads = extractTexturePreloads(entry.options, true);
+                if (preloads.length > 0) {
+                    injectPreloadLinks(preloads);
+                }
+            }
+        }
+
+        if (mode === false || typeof window === 'undefined') {
+            this.mountEntryInstance(entry);
+            this.syncTickerState();
+            return;
+        }
+
+        entry.pendingMount = true;
+        const idleTimeout =
+            typeof entry.options.deferTimeout === 'number' && entry.options.deferTimeout > 0
+                ? entry.options.deferTimeout
+                : 180;
+
+        const commitMount = () => {
+            entry.cancelDeferred = null;
+            entry.pendingMount = false;
+            if (!this.activeSet.has(entry) || !entry.el.isConnected) return;
+            if (!this.isDeviceAllowed(entry.options)) return;
+            if (this.mountEntryInstance(entry)) {
+                this.syncTickerState();
+            }
+        };
+
+        const pauseWhenHidden = entry.options.pauseWhenHidden ?? true;
+        const needsVisibleFirst =
+            mode === 'visible' || (mode === 'auto' && pauseWhenHidden && !isElementNearViewport(entry.el, 120));
+
+        if (needsVisibleFirst && typeof IntersectionObserver !== 'undefined') {
+            entry.visible = false;
+            let cancelIdle: (() => void) | null = null;
+            const io = new IntersectionObserver(
+                (records) => {
+                    const hit = records.some((r) => r.isIntersecting);
+                    if (!hit) return;
+                    io.disconnect();
+                    entry.visible = true;
+                    // Still yield to idle so scroll frames never hitch on shader compile
+                    cancelIdle = scheduleIdleTask(commitMount, idleTimeout);
+                },
+                { rootMargin: '120px 0px', threshold: 0.01 }
+            );
+            io.observe(entry.el);
+            entry.cancelDeferred = () => {
+                io.disconnect();
+                cancelIdle?.();
+                cancelIdle = null;
+            };
+            return;
+        }
+
+        if (mode === 'idle') {
+            entry.cancelDeferred = scheduleIdleTask(commitMount, idleTimeout);
+            return;
+        }
+
+        // 'auto' (above-the-fold) or 'hydration': wait for hydration + first paint settle, then idle
+        entry.cancelDeferred = scheduleAfterHydration(commitMount, { idleTimeout });
+    }
+
     private mountEntryInstance(entry: ActiveEntry): boolean {
         if (entry.instance) return true;
+        this.cancelEntryDeferred(entry);
         try {
             const instance = entry.plugin.mount(entry.el, entry.options);
             entry.instance = instance;
@@ -145,6 +247,7 @@ export class FluxEngine {
     }
 
     private unmountEntryInstance(entry: ActiveEntry): void {
+        this.cancelEntryDeferred(entry);
         entry.unobserve?.();
         entry.unobserve = null;
         if (!entry.instance) return;
@@ -199,9 +302,10 @@ export class FluxEngine {
             this.activeSet.forEach((entry) => {
                 if (!this.hasDeviceConstraints(entry.options)) return;
                 const allowed = this.isDeviceAllowed(entry.options);
-                if (allowed && !entry.instance) {
-                    if (this.mountEntryInstance(entry)) changed = true;
-                } else if (!allowed && entry.instance) {
+                if (allowed && !entry.instance && !entry.pendingMount) {
+                    this.scheduleEntryMount(entry);
+                    changed = true;
+                } else if (!allowed && (entry.instance || entry.pendingMount)) {
                     this.unmountEntryInstance(entry);
                     changed = true;
                 }
@@ -347,12 +451,14 @@ export class FluxEngine {
 
     public getStats(): FluxStats {
         let visible = 0;
+        let deferred = 0;
         let pausedEffects = 0;
         let hasActiveDomEffect = false;
         const isDocHidden = Ticker.isHidden;
 
         this.activeSet.forEach((entry) => {
             if (!entry.instance) {
+                if (entry.pendingMount) deferred++;
                 pausedEffects++;
                 return;
             }
@@ -389,6 +495,7 @@ export class FluxEngine {
 
         return {
             mounted: this.activeSet.size,
+            deferred,
             visible,
             pausedEffects,
             activeLoops: Ticker.isRunning ? 1 : 0,
@@ -439,6 +546,8 @@ export class FluxEngine {
             options: { ...options },
             visible: true,
             faulted: false,
+            pendingMount: false,
+            cancelDeferred: null,
             unobserve: null,
             destroy: () => {
                 if (isCleanedUp) return;
@@ -450,17 +559,15 @@ export class FluxEngine {
             },
         };
 
-        if (this.isDeviceAllowed(entry.options)) {
-            if (!this.mountEntryInstance(entry)) {
-                map?.delete(name);
-                return () => { };
-            }
-        }
-
         map.set(name, entry);
         this.activeSet.add(entry);
         this.ensureVisibilitySub();
         this.syncResizeWatcher();
+
+        if (this.isDeviceAllowed(entry.options)) {
+            this.scheduleEntryMount(entry);
+        }
+
         this.syncTickerState();
 
         return entry.destroy;
@@ -479,6 +586,12 @@ export class FluxEngine {
         const merged = entry.options;
         this.syncResizeWatcher();
 
+        // Keep preload hints synchronized if image sources changed before or after mount
+        if (merged.preload !== false && typeof document !== 'undefined') {
+            const preloads = extractTexturePreloads(merged, merged.priority ?? false);
+            if (preloads.length > 0) injectPreloadLinks(preloads);
+        }
+
         const allowed = this.isDeviceAllowed(merged);
         if (!allowed) {
             this.unmountEntryInstance(entry);
@@ -486,9 +599,13 @@ export class FluxEngine {
             return true;
         }
         if (!entry.instance) {
-            const ok = this.mountEntryInstance(entry);
+            if (entry.pendingMount) {
+                // Still awaiting deferred hydration/visibility — updated options will apply on mount
+                return true;
+            }
+            this.scheduleEntryMount(entry);
             this.syncTickerState();
-            return ok;
+            return true;
         }
 
         if (entry.instance.setOptions) {
@@ -669,6 +786,11 @@ export class FluxEngine {
             'dynamicResolution',
             'pauseWhenHidden',
             'respectReducedMotion',
+            'eager',
+            'progressive',
+            'preload',
+            'priority',
+            'nativeFallback',
             'ambient',
             'clickReveal',
             'focused',
@@ -758,6 +880,7 @@ export class FluxEngine {
             'badgeColor',
             'locale',
             'separator',
+            'defer',
         ]);
         const listProps = new Set(['colors', 'lightColors', 'darkColors', 'scrollColors', 'frames', 'sources', 'devices']);
 
