@@ -95,12 +95,17 @@ export const flipCardEffect: FXPlugin = {
             if (front) {
                 front.style.transform = `${scale}rotate${ax}(${flipped ? 180 : 0}deg)`;
                 front.style.pointerEvents = flipped ? 'none' : '';
+                front.setAttribute('aria-hidden', flipped ? 'true' : 'false');
             }
             if (back) {
                 back.style.transform = `${scale}rotate${ax}(${flipped ? 0 : -180}deg)`;
                 back.style.pointerEvents = flipped ? '' : 'none';
+                back.setAttribute('aria-hidden', flipped ? 'false' : 'true');
             }
         };
+
+        const hadTabIndex = el.hasAttribute('tabindex');
+        if (!hadTabIndex) el.setAttribute('tabindex', '0');
 
         syncStatic();
         if (front) front.style.transition = 'none';
@@ -114,7 +119,12 @@ export const flipCardEffect: FXPlugin = {
             flipped = next;
             apply();
         };
+        let lastPointerType = 'mouse';
+        const onPointerDown = (e: PointerEvent) => {
+            lastPointerType = e.pointerType || 'mouse';
+        };
         const onEnter = (e: PointerEvent) => {
+            lastPointerType = e.pointerType || 'mouse';
             if (e.pointerType === 'touch') return;
             hovering = true;
             if (cfg.trigger !== 'click') setFlipped(true);
@@ -127,17 +137,26 @@ export const flipCardEffect: FXPlugin = {
             else apply();
         };
         const onClick = () => {
-            if (cfg.trigger === 'hover') return;
+            // Allow touch tap even when trigger is 'hover' so mobile users aren't locked out
+            if (cfg.trigger === 'hover' && lastPointerType !== 'touch') return;
             setFlipped(!flipped);
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFlipped(!flipped);
+            }
         };
         const onReducedChange = (e: MediaQueryListEvent) => {
             reduced = cfg.respectReducedMotion && e.matches;
             applyTransition();
         };
 
+        el.addEventListener('pointerdown', onPointerDown, { passive: true });
         el.addEventListener('pointerenter', onEnter, { passive: true });
         el.addEventListener('pointerleave', onLeave, { passive: true });
         el.addEventListener('click', onClick);
+        el.addEventListener('keydown', onKeyDown);
         rmq?.addEventListener('change', onReducedChange);
 
         return {
@@ -152,10 +171,15 @@ export const flipCardEffect: FXPlugin = {
                 return true;
             },
             destroy() {
+                el.removeEventListener('pointerdown', onPointerDown);
                 el.removeEventListener('pointerenter', onEnter);
                 el.removeEventListener('pointerleave', onLeave);
                 el.removeEventListener('click', onClick);
+                el.removeEventListener('keydown', onKeyDown);
                 rmq?.removeEventListener('change', onReducedChange);
+                if (!hadTabIndex) el.removeAttribute('tabindex');
+                front?.removeAttribute('aria-hidden');
+                back?.removeAttribute('aria-hidden');
                 restoreEl();
                 restoreFront?.();
                 restoreBack?.();

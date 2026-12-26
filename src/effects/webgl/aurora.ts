@@ -104,7 +104,7 @@ void main() {
   }
 
   float bgLum = dot(uBgColor, vec3(0.2126, 0.7152, 0.0722));
-  float darkAmt = uHasBgColor > 0.5 ? smoothstep(0.55, 0.25, bgLum) : clamp(uTheme, 0.0, 1.0);
+  float darkAmt = uHasBgColor > 0.5 ? (1.0 - smoothstep(0.25, 0.55, bgLum)) : clamp(uTheme, 0.0, 1.0);
   vec3 baseDark = uHasBgColor > 0.5 ? uBgColor : vec3(0.028, 0.038, 0.085);
   vec3 baseLight = uHasBgColor > 0.5 ? uBgColor : vec3(0.968, 0.965, 0.955);
 

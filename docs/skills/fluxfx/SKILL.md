@@ -1,6 +1,6 @@
 ---
 name: fluxfx
-description: Use when implementing, reviewing, debugging, or documenting FluxFX (@votax572002/fluxfx) v0.1.8. Routes to focused skills for rendering, creative direction, API DX, performance QA, docs/devrel, legacy maintenance, and 2027 planning. FluxFX is a 25-effect WebGL2/DOM animation library, not an AI API.
+description: Use when implementing, reviewing, debugging, or documenting FluxFX (@votax572002/fluxfx) v0.1.9. Routes to focused skills for rendering, creative direction, API DX, performance QA, docs/devrel, legacy maintenance, and 2027 planning. FluxFX is a 20-effect WebGL2/DOM animation library, not an AI API.
 ---
 
 # FluxFX Master Router
@@ -9,20 +9,20 @@ Use this file as the entry point for any FluxFX task. Identify the task, read th
 
 ## Library facts
 
-- Package: `@votax572002/fluxfx`, version `0.1.8`.
-- 25 built-in effects: **12 WebGL2** + **13 zero-WebGL DOM**.
+- Package: `@votax572002/fluxfx`, version `0.1.9`.
+- 20 built-in effects: **10 WebGL2** + **10 zero-WebGL DOM**.
 - Package entries: `.`, `./react`, `./elements`, `./astro`, and `./cdn` (`dist/fluxfx.min.js`).
 - React is an optional peer dependency (`>=18`).
 - Zero runtime dependencies, `sideEffects: false`.
 - FluxFX renders visual effects only. It is not an AI model, agent framework, or AI API. Images, sprites, and videos are supplied by the developer.
 
-### Effects (25)
+### Effects (20)
 
-WebGL2 (12): `aurora`, `liquid-metal`, `spotlight`, `fluid`, `ink`, `aetheria`, `prism-3d`, `brush-reveal`, `starfield-warp`, `smoke`, `fire-embers`, `warp-trails`.
+WebGL2 (10): `aurora`, `liquid-metal`, `fluid`, `ink`, `aetheria`, `prism-3d`, `brush-reveal`, `fracture-surface-reveal`, `face-react`, `starfield-warp`.
 
-DOM (13): `tilt-3d`, `pendulum`, `magnetic`, `depth-carousel`, `motion-scrub`, `gaze-avatar`, `scroll-path`, `card-stack`, `card-reveal`, `typewriter`, `count-up`, `cursor-trail`, `flip-card`.
+DOM (10): `tilt-3d`, `pendulum`, `magnetic`, `depth-carousel`, `motion-scrub`, `card-stack`, `card-reveal`, `typewriter`, `count-up`, `flip-card`.
 
-`src/index.ts` registers 21 effect plugins directly, plus `patternEffects` (`starfield-warp`) and `feedbackEffects` (`smoke`, `fire-embers`, `warp-trails`).
+`src/index.ts` registers 19 effect plugins directly, plus `patternEffects` (`starfield-warp`).
 
 ## Routing
 
@@ -60,28 +60,18 @@ If multiple skills apply, start with [library-api-dx.md](library-api-dx.md) for 
    - Docs changes: check links, manifest paths, counts, code samples, and assets.
 6. Update `docs/llms.txt`, the manifest, or docs pages when public behavior or documentation coverage changes. Do not commit unless the user asks.
 
-## Documentation coverage warning
+## Documentation coverage
 
-The local `docs/` tree has **16 effect pages**, while the library and public docs site cover **25 effects**. The 16 local effect pages are:
+The library and public docs site cover **20 built-in effects** (**10 WebGL2** + **10 DOM**).
 
-- WebGL2: `aetheria`, `aurora`, `brush-reveal`, `fluid`, `ink`, `liquid-metal`, `prism-3d`, `spotlight`.
-- DOM: `card-stack`, `depth-carousel`, `gaze-avatar`, `magnetic`, `motion-scrub`, `pendulum`, `scroll-path`, `tilt-3d`.
-
-The other 9 are documented on the public site: `starfield-warp`, `smoke`, `fire-embers`, `warp-trails`, `card-reveal`, `typewriter`, `count-up`, `cursor-trail`, and `flip-card`.
-
-Several existing docs are stale and should not be treated as authoritative for counts:
-
-- `README.md`, `docs/overview.md`, `docs/effects/_catalog.md`, `docs/reference/faq-troubleshooting.md`, and `docs/manifest.json` say 16 effects (8 + 8).
-- `docs/reference/known-issues.md` says 7 effects.
-- `package.json` and the public docs describe 25 effects (12 + 13).
-
-When doing docs work, reconcile these files rather than copying the stale numbers. See [docs-devrel.md](docs-devrel.md).
+- WebGL2 (10): `aetheria`, `aurora`, `brush-reveal`, `face-react`, `fluid`, `fracture-surface-reveal`, `ink`, `liquid-metal`, `prism-3d`, `starfield-warp`.
+- DOM (10): `card-reveal`, `card-stack`, `count-up`, `depth-carousel`, `flip-card`, `magnetic`, `motion-scrub`, `pendulum`, `tilt-3d`, `typewriter`.
 
 ## File map
 
 - `src/core/`: `Engine.ts`, `Ticker.ts`, `WebGLQuad.ts`, `OffscreenWorker.ts`, `PerformanceGuard.ts`, `DynamicResolution.ts`, `ShaderCache.ts`, `BufferPool.ts`, `Visibility.ts`, `color.ts`, `scene.ts`, `types.ts`.
-- `src/effects/webgl/`: 12 WebGL effects plus `factory.ts`, `helpers.ts`, `patterns.ts`, and `feedback.ts`. `brushRevealMulti.ts` is the internal implementation delegated by `brushReveal.ts`.
-- `src/effects/dom/`: 13 DOM effects plus `helpers.ts`, `text.ts`, `pointer.ts`, `ui.ts`. `pendulumWipe.ts` is the internal implementation delegated by `pendulum.ts`.
+- `src/effects/webgl/`: 10 WebGL effects plus `factory.ts`, `helpers.ts`, `patterns.ts`. `brushRevealMulti.ts` is the internal implementation delegated by `brushReveal.ts`.
+- `src/effects/dom/`: 10 DOM effects plus `helpers.ts`, `text.ts`, `ui.ts`. `pendulumWipe.ts` is the internal implementation delegated by `pendulum.ts`.
 - `src/react/index.tsx`: components, `useFX`, and prop types.
 - `src/astro/index.ts`: SSR-safe Astro bootstrapper.
 - `src/elements/`: `<flux-pendulum>` custom element.

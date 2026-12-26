@@ -17,7 +17,7 @@
     },
     {
       "id": "effects-catalog",
-      "title": "Effects Catalog — Saare 16 FluxFX Effects",
+      "title": "Effects Catalog — Saare 20 FluxFX Effects",
       "type": "catalog",
       "tags": [
         "catalog",
@@ -36,14 +36,11 @@
         "effect-aetheria",
         "effect-prism-3d",
         "effect-brush-reveal",
-        "effect-spotlight",
         "effect-tilt-3d",
         "effect-pendulum",
         "effect-magnetic",
         "effect-depth-carousel",
         "effect-motion-scrub",
-        "effect-gaze-avatar",
-        "effect-scroll-path",
         "effect-card-stack"
       ],
       "path": "effects/_catalog.md"
@@ -224,31 +221,6 @@
       "path": "effects/brush-reveal.md"
     },
     {
-      "id": "effect-spotlight",
-      "title": "spotlight — WebGL2 Studio Cyclorama Spotlight Backdrop",
-      "type": "effect",
-      "category": "webgl",
-      "tags": [
-        "spotlight",
-        "webgl2",
-        "studio",
-        "cyclorama",
-        "halo",
-        "lookbook",
-        "hero",
-        "cursor-reactive",
-        "palette-tween"
-      ],
-      "related": [
-        "effects-catalog",
-        "effect-depth-carousel",
-        "effect-aurora",
-        "usage-html",
-        "usage-react"
-      ],
-      "path": "effects/spotlight.md"
-    },
-    {
       "id": "effect-depth-carousel",
       "title": "depth-carousel — DOM 3D Perspective Character & Card Carousel",
       "type": "effect",
@@ -266,7 +238,6 @@
       ],
       "related": [
         "effects-catalog",
-        "effect-spotlight",
         "effect-tilt-3d",
         "usage-html",
         "usage-react"
@@ -337,60 +308,12 @@
       ],
       "related": [
         "effects-catalog",
-        "effect-scroll-path",
         "effect-brush-reveal",
         "effect-depth-carousel",
         "usage-html",
         "usage-react"
       ],
       "path": "effects/motion-scrub.md"
-    },
-    {
-      "id": "effect-gaze-avatar",
-      "title": "gaze-avatar — Cursor-Tracking Avatar Gaze Effect",
-      "type": "effect",
-      "category": "dom",
-      "tags": [
-        "gaze-avatar",
-        "cursor-tracking",
-        "avatar",
-        "character-gaze",
-        "sprite-sheet",
-        "image-frames",
-        "deadzone",
-        "touch-fallback"
-      ],
-      "related": [
-        "effects-catalog",
-        "effect-motion-scrub",
-        "usage-html",
-        "usage-react"
-      ],
-      "path": "effects/gaze-avatar.md"
-    },
-    {
-      "id": "effect-scroll-path",
-      "title": "scroll-path — DOM Scroll-Drawn SVG Path & Storytelling Waypoints",
-      "type": "effect",
-      "category": "dom",
-      "tags": [
-        "scroll-path",
-        "svg",
-        "scroll",
-        "storytelling",
-        "dashed-line",
-        "waypoints",
-        "2d-portfolio",
-        "zero-cpu"
-      ],
-      "related": [
-        "effects-catalog",
-        "effect-motion-scrub",
-        "effect-tilt-3d",
-        "usage-html",
-        "usage-react"
-      ],
-      "path": "effects/scroll-path.md"
     },
     {
       "id": "effect-pendulum",
@@ -409,7 +332,6 @@
       "related": [
         "effects-catalog",
         "effect-tilt-3d",
-        "effect-scroll-path",
         "usage-html",
         "usage-react"
       ],
@@ -429,7 +351,6 @@
       ],
       "related": [
         "effects-catalog",
-        "effect-scroll-path",
         "usage-html",
         "usage-react"
       ],

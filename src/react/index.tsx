@@ -6,15 +6,22 @@ import type {
     DevicePreset,
     DeviceTarget,
     DeviceTargetList,
+    FaceReactCustomZone,
+    FaceReactDeformMode,
+    FaceReactEmotionDetail,
+    FaceReactEmotionState,
+    FaceReactGestureDetail,
+    FaceReactZoneInput,
     ImageFitMode,
     ImagePosition,
     LayerMode,
     MotionScrubAxis,
     MotionScrubMode,
+    MotionScrubPreset,
     MotionScrubProgressDetail,
+    MotionScrubTouchFallback,
     MotionScrubTrackTarget,
     MotionScrubTrigger,
-    GazeAvatarTouchFallback,
     PendulumAnchor,
     PendulumBadgeConfig,
     PendulumSlide,
@@ -23,6 +30,56 @@ import type {
     ThemeMode,
 } from '../core/types';
 
+function shallowValuesEqual(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== typeof b || a === null || b === null) return false;
+    if (Array.isArray(a) && Array.isArray(b)) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            if (!shallowValuesEqual(a[i], b[i])) return false;
+        }
+        return true;
+    }
+    if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+        const va = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+        const vb = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+        if (va.length !== vb.length) return false;
+        for (let i = 0; i < va.length; i++) {
+            if (va[i] !== vb[i]) return false;
+        }
+        return true;
+    }
+    if (typeof a === 'object' && typeof b === 'object') {
+        // Avoid walking DOM nodes / React elements (prevents circular traversal)
+        if (
+            (typeof Node !== 'undefined' && (a instanceof Node || b instanceof Node)) ||
+            React.isValidElement(a) ||
+            React.isValidElement(b)
+        ) {
+            return a === b;
+        }
+        const ka = Object.keys(a as Record<string, unknown>);
+        const kb = Object.keys(b as Record<string, unknown>);
+        if (ka.length !== kb.length) return false;
+        for (let i = 0; i < ka.length; i++) {
+            const k = ka[i];
+            if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+            if (
+                !shallowValuesEqual(
+                    (a as Record<string, unknown>)[k],
+                    (b as Record<string, unknown>)[k]
+                )
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+export { FluxFX };
+
 export function useFX<T extends HTMLElement = HTMLDivElement>(
     effect: string | string[],
     options: FXOptions = {},
@@ -30,13 +87,12 @@ export function useFX<T extends HTMLElement = HTMLDivElement>(
 ) {
     const ref = useRef<T | null>(null);
     const effectKey = Array.isArray(effect) ? effect.join(' ') : effect;
-    const optionsKey = JSON.stringify(options);
 
-    const optionsKeyRef = useRef(optionsKey);
-    optionsKeyRef.current = optionsKey;
+    const optionsRef = useRef<FXOptions>(options);
+    optionsRef.current = options;
 
     const mountedRef = useRef(false);
-    const lastAppliedKeyRef = useRef<string | null>(null);
+    const lastAppliedRef = useRef<FXOptions | null>(null);
 
     // 1. Mount / Unmount only when effect names or disabled state change
     useEffect(() => {
@@ -44,36 +100,45 @@ export function useFX<T extends HTMLElement = HTMLDivElement>(
         const el = ref.current;
         if (!el || !effectKey.trim()) return;
 
-        const initialKey = optionsKeyRef.current;
-        const parsed: FXOptions = JSON.parse(initialKey);
+        const initialOpts: FXOptions = { ...optionsRef.current };
         const names = effectKey.trim().split(/\s+/);
 
-        const cleanups = names.map((name) => FluxFX.apply(el, name, parsed));
+        const cleanups = names.map((name) => FluxFX.apply(el, name, initialOpts));
         mountedRef.current = true;
-        lastAppliedKeyRef.current = initialKey;
+        lastAppliedRef.current = initialOpts;
 
         return () => {
             mountedRef.current = false;
-            lastAppliedKeyRef.current = null;
+            lastAppliedRef.current = null;
             cleanups.forEach((destroy) => destroy());
         };
     }, [effectKey, disabled]);
 
-    // 2. Hot-update props (speed, colors, theme, layer, etc.) without destroying the WebGL context
+    // 2. Hot-update props (preserving callbacks, Float32Arrays, Iterables, and cleared keys)
     useEffect(() => {
         if (!mountedRef.current || disabled || typeof window === 'undefined') return;
-        if (lastAppliedKeyRef.current === optionsKey) return;
+        const prev = lastAppliedRef.current;
+        if (prev && shallowValuesEqual(prev, options)) return;
 
         const el = ref.current;
         if (!el || !effectKey.trim()) return;
 
-        const parsed: FXOptions = JSON.parse(optionsKey);
+        const nextOpts: FXOptions = { ...options };
+        // Explicitly carry undefined for keys removed since last render so Engine.update clears them
+        if (prev) {
+            for (const k of Object.keys(prev)) {
+                if (!(k in nextOpts)) {
+                    nextOpts[k] = undefined;
+                }
+            }
+        }
+
         const names = effectKey.trim().split(/\s+/);
         names.forEach((name) => {
-            FluxFX.update(el, name, parsed);
+            FluxFX.update(el, name, nextOpts);
         });
-        lastAppliedKeyRef.current = optionsKey;
-    }, [optionsKey, effectKey, disabled]);
+        lastAppliedRef.current = { ...options };
+    });
 
     return ref;
 }
@@ -107,8 +172,10 @@ function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
         disableOnMobile,
         disableOnDesktop,
         mobileBreakpoint,
+        // Strip React 19 `ref` from domRest so external refs never overwrite useFX's internal ref
+        ref: externalRef,
         ...domRest
-    } = props;
+    } = props as T & { ref?: React.Ref<HTMLElement> };
     return {
         deviceOpts: {
             device,
@@ -120,7 +187,22 @@ function splitDeviceProps<T extends DeviceTargetingProps>(props: T) {
             disableOnDesktop,
             mobileBreakpoint,
         },
+        externalRef,
         domRest,
+    };
+}
+
+function mergeRefs<T extends HTMLElement>(
+    internalRef: React.MutableRefObject<T | null>,
+    externalRef?: React.Ref<T>
+): React.RefCallback<T> {
+    return (node: T | null) => {
+        internalRef.current = node;
+        if (typeof externalRef === 'function') {
+            externalRef(node);
+        } else if (externalRef && typeof externalRef === 'object' && 'current' in externalRef) {
+            (externalRef as React.MutableRefObject<T | null>).current = node;
+        }
     };
 }
 
@@ -639,35 +721,53 @@ export interface BrushRevealProps extends WebGLCommonProps {
     baseImage?: string;
     /** Hidden / revealed image URL underneath (e.g. aligned robot portrait) */
     revealImage?: string;
+    /** Alias for baseImage */
+    baseSrc?: string;
+    /** Alias for revealImage */
+    revealSrc?: string;
     /** Alias for baseImage in multi-mode */
     topSrc?: string;
     /** Alias for revealImage in multi-mode */
     bottomSrc?: string;
+    /** Keep painted strokes permanently until reset (scratch-card mode) */
+    persistent?: boolean;
+    /** Interaction trigger: 'hover' (instant) or 'drag' (click/press & drag) */
+    trigger?: 'hover' | 'drag';
+    /** Allow double-click anywhere on canvas to reset mask (default: true) */
+    resetOnDoubleClick?: boolean;
     /** Trail healing speed (multi-mode) */
     heal?: number;
     /** Organic speckle/flaking intensity (multi-mode) */
     grain?: number;
-    /** Automatic initial brush sweep (multi-mode) */
+    /** Automatic initial brush sweep when scrolled into view (multi-mode) */
     autoPeek?: boolean;
+    /** Split direction in 'split' mode: 'x' (horizontal) | 'y' (vertical) */
+    axis?: 'x' | 'y';
+    /** Swap left/right (or top/bottom) sides in 'split' mode */
+    invert?: boolean;
+    /** Resting split position from 0 to 1 (default: 0.5) */
+    restProgress?: number;
+    /** Subtle depth parallax offset on pointer move (default: 0) */
+    parallax?: number;
     /** Show hairline seam divider in 'split' mode */
     divider?: boolean;
     /** Hex color of the split divider hairline */
     dividerColor?: string;
-    /** Brush radius relative to container height (default: 0.13) */
+    /** Brush radius relative to container height (default: 0.16) */
     radius?: number;
-    /** Edge feather softness of the dissolve transition (default: 0.22) */
+    /** Edge feather softness of the dissolve transition (default: 0.35) */
     softness?: number;
-    /** Organic noise dissolve amount along the brush boundary (default: 0.38) */
+    /** Organic noise dissolve amount along the brush boundary (legacy mode) */
     edgeNoise?: number;
-    /** Luminous accent intensity along the dissolving edge (default: 0.24) */
+    /** Luminous accent intensity along the dissolving edge (default: 0 in multi-mode) */
     edgeGlow?: number;
-    /** Trail retention before closing back up: 0.90 (fast) to 0.999 (persistent) (default: 0.985) */
+    /** Trail retention before closing back up: 0.90 (fast) to 0.999 (persistent) (legacy mode) */
     dissipation?: number;
     /** Image aspect fitting mode: 'cover' | 'contain' (default: 'cover') */
     fit?: ImageFitMode;
     /** Image alignment inside container: 'center' | 'top' | 'bottom' (default: 'center') */
     position?: ImagePosition;
-    /** Enable slow ambient idle brush sweep when pointer is inactive (default: false) */
+    /** Enable slow ambient idle brush sweep when pointer is inactive (legacy mode) */
     ambient?: boolean;
     /** Expand brush radius while holding click/touch (default: true) */
     clickReveal?: boolean;
@@ -678,11 +778,20 @@ export function BrushReveal({
     mode,
     baseImage,
     revealImage,
+    baseSrc,
+    revealSrc,
     topSrc,
     bottomSrc,
+    persistent,
+    trigger,
+    resetOnDoubleClick,
     heal,
     grain,
     autoPeek,
+    axis,
+    invert,
+    restProgress,
+    parallax,
     divider,
     dividerColor,
     speed = 1.0,
@@ -698,10 +807,10 @@ export function BrushReveal({
     preserveBg,
     adaptToSurface,
     overlayOpacity,
-    radius = 0.13,
-    softness = 0.22,
+    radius = 0.16,
+    softness = 0.35,
     edgeNoise = 0.38,
-    edgeGlow = 0.24,
+    edgeGlow,
     dissipation = 0.985,
     fit = 'cover',
     position = 'center',
@@ -720,11 +829,20 @@ export function BrushReveal({
             mode,
             baseImage,
             revealImage,
+            baseSrc,
+            revealSrc,
             topSrc,
             bottomSrc,
+            persistent,
+            trigger,
+            resetOnDoubleClick,
             heal,
             grain,
             autoPeek,
+            axis,
+            invert,
+            restProgress,
+            parallax,
             divider,
             dividerColor,
             speed,
@@ -786,6 +904,10 @@ export interface FractureSurfaceRevealProps extends WebGLCommonProps {
     heal?: number;
     /** Keep tears permanently instead of auto-refilling (default: false) */
     persistent?: boolean;
+    /** Tear trigger interaction: 'hover' (move cursor) or 'drag' (press & drag) (default: 'hover') */
+    trigger?: 'hover' | 'drag';
+    /** Optional pre-torn teaser peek strength (0 = intact, 0.2-0.7 = organic corner peek; default: 0) */
+    initialTear?: number;
     /** Depth-based parallax scale (default: 0.02) */
     depthScale?: number;
     /** Directional cast-shadow strength from the mask (default: 1.15) */
@@ -818,6 +940,8 @@ export function FractureSurfaceReveal({
     edgeRoughness = 0.78,
     heal = 0.45,
     persistent = false,
+    trigger = 'hover',
+    initialTear = 0,
     depthScale = 0.02,
     shadowStrength = 1.15,
     tearRadius,
@@ -857,6 +981,8 @@ export function FractureSurfaceReveal({
             edgeRoughness,
             heal,
             persistent,
+            trigger,
+            initialTear,
             depthScale,
             shadowStrength,
             radius: radius ?? tearRadius,
@@ -886,65 +1012,167 @@ export function FractureSurfaceReveal({
     return React.createElement(as, { ref, ...domRest }, children);
 }
 
-export interface SpotlightProps extends WebGLCommonProps {
-    /** Spotlight halo radius in normalized height units (default: 0.62) */
-    spotRadius?: number;
-    /** Spotlight brightness intensity (default: 1.0) */
-    spotIntensity?: number;
-    /** Spotlight origin: 'center' | 'left' | 'right' | [x, y] (default: 'center') */
-    spotPosition?: [number, number] | 'center' | 'left' | 'right';
+export interface FaceReactProps extends WebGLCommonProps {
+    /** Base neutral character/portrait image URL */
+    src?: string;
+    baseSrc?: string;
+    /** Optional Level 2 matching expression images */
+    hurtSrc?: string;
+    angrySrc?: string;
+    shySrc?: string;
+    happySrc?: string;
+    blinkSrc?: string;
+    /** Optional open-mouth speaking frame for AI Voice / Audio lip-sync */
+    talkSrc?: string;
+    /** Unlimited custom named expression states (e.g. { coverEyes: '/cover.png', thinking: '/think.png' }) */
+    states?: Record<string, string>;
+    /** Soft-body physics mode: 'pinch' | 'squish' | 'auto' (default: 'pinch') */
+    deformMode?: FaceReactDeformMode;
+    /** Custom interactive hit zones (e.g. nose boop, ear hover, belly squish) */
+    customZones?: FaceReactCustomZone[];
+    /** Automatically switch emotion while matching form inputs are focused */
+    watchFocus?: Record<string, FaceReactEmotionState>;
+    /** Automatically switch emotion while matching UI elements are hovered */
+    watchHover?: Record<string, FaceReactEmotionState>;
+    /** Follow typing caret left-to-right across form inputs without enabling mouse hover wobble */
+    watchTyping?: boolean | string;
+    /** Persistent mood memory & affinity meter (-1 to +1; default: false) */
+    memory?: boolean;
+    /** CSS selector for an <audio>/<video> element to drive Web Audio lip-sync */
+    audioSelector?: string;
+    fit?: ImageFitMode;
+    position?: ImagePosition;
+    leftCheek?: FaceReactZoneInput;
+    rightCheek?: FaceReactZoneInput;
+    lips?: FaceReactZoneInput;
+    headTop?: FaceReactZoneInput;
+    pinchAnywhere?: boolean;
+    elasticity?: number;
+    pullLimit?: number;
+    pinchRadius?: number;
+    painThreshold?: number;
+    angerDuration?: number;
+    blushColor?: string;
+    blushStrength?: number;
+    gazeStrength?: number;
+    idleLife?: boolean;
+    expressionMask?: 'face' | 'full';
+    debugZones?: boolean;
+    onEmotion?: (detail: FaceReactEmotionDetail) => void;
+    onGesture?: (detail: FaceReactGestureDetail) => void;
 }
 
-export function Spotlight({
-    as = 'section',
-    speed = 1.0,
-    quality = 'medium',
-    colors = ['#14161a', '#4b5563', '#f8fafc'],
-    bgColor,
-    theme,
-    lightColors,
-    darkColors,
-    scrollColors,
-    trackScroll,
-    layer,
-    preserveBg,
-    adaptToSurface,
-    overlayOpacity,
-    spotRadius = 0.62,
-    spotIntensity = 1.0,
-    spotPosition = 'center',
-    interactive = true,
+export function FaceReact({
+    as = 'div',
+    src,
+    baseSrc,
+    hurtSrc,
+    angrySrc,
+    shySrc,
+    happySrc,
+    blinkSrc,
+    talkSrc,
+    states,
+    deformMode = 'pinch',
+    customZones,
+    watchFocus,
+    watchHover,
+    watchTyping = false,
+    memory = false,
+    audioSelector,
+    fit = 'contain',
+    position = 'center',
+    bgColor = 'transparent',
+    leftCheek,
+    rightCheek,
+    lips,
+    headTop,
+    pinchAnywhere = true,
+    elasticity = 24,
+    pullLimit = 0.085,
+    pinchRadius = 0.145,
+    painThreshold = 0.35,
+    angerDuration = 2.6,
+    blushColor = '#f56b84',
+    blushStrength = 0.95,
+    gazeStrength = 0,
+    idleLife = false,
+    expressionMask = 'face',
+    debugZones = false,
     respectReducedMotion = true,
     disabled = false,
+    onEmotion,
+    onGesture,
     children,
     ...rest
-}: SpotlightProps) {
+}: FaceReactProps) {
     const { deviceOpts, domRest } = splitDeviceProps(rest);
+    const onEmotionRef = useRef(onEmotion);
+    onEmotionRef.current = onEmotion;
+    const onGestureRef = useRef(onGesture);
+    onGestureRef.current = onGesture;
+
     const ref = useFX<HTMLElement>(
-        'spotlight',
+        'face-react',
         {
-            speed,
-            quality,
-            colors,
+            src: src ?? baseSrc,
+            hurtSrc,
+            angrySrc,
+            shySrc,
+            happySrc,
+            blinkSrc,
+            talkSrc,
+            states,
+            deformMode,
+            customZones,
+            watchFocus,
+            watchHover,
+            watchTyping,
+            memory,
+            audioSelector,
+            fit,
+            position,
             bgColor,
-            theme,
-            lightColors,
-            darkColors,
-            scrollColors,
-            trackScroll,
-            layer,
-            preserveBg,
-            adaptToSurface,
-            overlayOpacity,
-            spotRadius,
-            spotIntensity,
-            spotPosition,
-            interactive,
+            leftCheek,
+            rightCheek,
+            lips,
+            headTop,
+            pinchAnywhere,
+            elasticity,
+            pullLimit,
+            pinchRadius,
+            painThreshold,
+            angerDuration,
+            blushColor,
+            blushStrength,
+            gazeStrength,
+            idleLife,
+            expressionMask,
+            debugZones,
             respectReducedMotion,
             ...deviceOpts,
         },
         disabled
     );
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const emotionHandler = (e: Event) => {
+            const custom = e as CustomEvent<FaceReactEmotionDetail>;
+            onEmotionRef.current?.(custom.detail);
+        };
+        const gestureHandler = (e: Event) => {
+            const custom = e as CustomEvent<FaceReactGestureDetail>;
+            onGestureRef.current?.(custom.detail);
+        };
+        el.addEventListener('fluxfx:emotion', emotionHandler);
+        el.addEventListener('fluxfx:gesture', gestureHandler);
+        return () => {
+            el.removeEventListener('fluxfx:emotion', emotionHandler);
+            el.removeEventListener('fluxfx:gesture', gestureHandler);
+        };
+    }, [ref]);
 
     return React.createElement(as, { ref, ...domRest }, children);
 }
@@ -1042,14 +1270,20 @@ export function DepthCarousel({
 
 export interface MotionScrubProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onProgress'>, DeviceTargetingProps {
     as?: React.ElementType;
-    /** MP4 / WebM video source for scroll or cursor scrubbing */
+    /** Universal behavior preset: 'auto' | 'gaze' | 'product' | 'scroll' */
+    preset?: MotionScrubPreset;
+    /** MP4 / WebM video source for scroll, drag, or cursor scrubbing */
     videoSrc?: string;
     /** Alias for videoSrc */
     src?: string;
-    /** Sprite-sheet image grid URL (e.g. 3x3 or 4x4 grid) */
+    /** Sprite-sheet image grid URL (e.g. 3x3, 5x5, 7x7 grid) */
     spriteSrc?: string;
     /** Discrete list of frame image URLs */
     frames?: string | string[];
+    /** Alias for frames */
+    sources?: string | string[];
+    /** Optional closed-eyes frame URL for Poisson asymmetric blink (70ms close / 140ms open) */
+    blinkSrc?: string;
     poster?: string;
     cols?: number;
     rows?: number;
@@ -1060,9 +1294,32 @@ export interface MotionScrubProps extends Omit<React.HTMLAttributes<HTMLElement>
     trackTarget?: MotionScrubTrackTarget;
     sensitivity?: number;
     damping?: number;
+    smoothing?: number;
+    deadzone?: number;
+    zones?: number[];
+    touchFallback?: MotionScrubTouchFallback;
+    /** Enable 120Hz coupled dual-spring eye/head/torso biomechanics */
+    biomech?: boolean;
+    eyeStiffness?: number;
+    headStiffness?: number;
+    headDamping?: number;
+    torsoLag?: number;
+    maxYaw?: number;
+    maxPitch?: number;
+    softLimit?: number;
+    /** Enable 0.25Hz breathing + OU microsaccades + Poisson blink */
+    idleLife?: boolean;
+    breathingAmp?: number;
+    microSaccade?: number;
+    perspectiveWarp?: number;
+    /** Optional normalized eye coordinates [[x1,y1],[x2,y2]] for Fresnel corneal catchlight */
+    eyeAnchors?: Array<[number, number]> | string;
+    cornealGlint?: number;
     idlePosition?: number;
     idleTimeout?: number;
+    returnDelay?: number;
     returnToIdle?: boolean;
+    wrap?: boolean;
     invert?: boolean;
     clamp?: boolean;
     fit?: ImageFitMode;
@@ -1084,36 +1341,59 @@ export interface MotionScrubProps extends Omit<React.HTMLAttributes<HTMLElement>
 
 export function MotionScrub({
     as = 'div',
+    preset = 'auto',
     videoSrc,
     src,
     spriteSrc,
     frames,
+    sources,
+    blinkSrc,
     poster,
-    cols = 4,
-    rows = 4,
+    cols = 1,
+    rows = 1,
     frameCount,
     mode = 'auto',
-    trigger = 'scroll',
-    axis = 'y',
+    trigger,
+    axis,
     trackTarget = 'window',
     sensitivity = 1.0,
-    damping = 10,
+    damping,
+    smoothing,
+    deadzone,
+    zones,
+    touchFallback,
+    biomech,
+    eyeStiffness,
+    headStiffness,
+    headDamping,
+    torsoLag,
+    maxYaw,
+    maxPitch,
+    softLimit,
+    idleLife,
+    breathingAmp,
+    microSaccade,
+    perspectiveWarp,
+    eyeAnchors,
+    cornealGlint,
     idlePosition = 0.5,
-    idleTimeout = 0,
+    idleTimeout,
+    returnDelay,
     returnToIdle = true,
+    wrap = false,
     invert = false,
     clamp = true,
     fit = 'contain',
     position = 'center',
     startOffset = 0,
-    endOffset = 1,
+    endOffset = 0,
     chromaKey,
     chromaTolerance = 0.24,
     chromaSoftness = 0.11,
     crossfade = false,
-    targetFps = 30,
-    tileInset = 0.018,
-    maxCacheWidth = 540,
+    targetFps = 0,
+    tileInset = 0.016,
+    maxCacheWidth = 720,
     blendMode = 'normal',
     respectReducedMotion = true,
     disabled = false,
@@ -1128,10 +1408,13 @@ export function MotionScrub({
     const ref = useFX<HTMLElement>(
         'motion-scrub',
         {
+            preset,
             videoSrc,
             src,
             spriteSrc,
             frames,
+            sources,
+            blinkSrc,
             poster,
             cols,
             rows,
@@ -1142,9 +1425,29 @@ export function MotionScrub({
             trackTarget,
             sensitivity,
             damping,
+            smoothing,
+            deadzone,
+            zones,
+            touchFallback,
+            biomech,
+            eyeStiffness,
+            headStiffness,
+            headDamping,
+            torsoLag,
+            maxYaw,
+            maxPitch,
+            softLimit,
+            idleLife,
+            breathingAmp,
+            microSaccade,
+            perspectiveWarp,
+            eyeAnchors,
+            cornealGlint,
             idlePosition,
             idleTimeout,
+            returnDelay,
             returnToIdle,
+            wrap,
             invert,
             clamp,
             fit,
@@ -1169,198 +1472,11 @@ export function MotionScrub({
         const el = ref.current;
         if (!el) return;
         const handler = (e: Event) => {
-            const custom = e as CustomEvent<{
-                progress: number;
-                frame: number;
-                totalFrames: number;
-                ready: boolean;
-                mode: string;
-            }>;
+            const custom = e as CustomEvent<MotionScrubProgressDetail>;
             onProgressRef.current?.(custom.detail);
         };
         el.addEventListener('fluxfx:scrub', handler);
         return () => el.removeEventListener('fluxfx:scrub', handler);
-    }, [ref]);
-
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
-export interface GazeAvatarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onProgress'>, DeviceTargetingProps {
-    as?: React.ElementType;
-    /** Individual gaze poses, ordered left-to-right (or row-major for an xy grid). */
-    sources?: string | string[];
-    /** Alias for sources. */
-    frames?: string | string[];
-    /** Optional sprite sheet containing the gaze poses. */
-    spriteSrc?: string;
-    poster?: string;
-    cols?: number;
-    rows?: number;
-    frameCount?: number;
-    axis?: MotionScrubAxis;
-    trackTarget?: MotionScrubTrackTarget;
-    /** Exponential follow speed; larger values respond faster. */
-    smoothing?: number;
-    /** Normalized center deadzone from 0 to 0.45. */
-    deadzone?: number;
-    /** Normalized progress stops, with one stop per source frame. */
-    zones?: number[];
-    sensitivity?: number;
-    idlePosition?: number;
-    returnToIdle?: boolean;
-    touchFallback?: GazeAvatarTouchFallback;
-    fit?: ImageFitMode;
-    position?: ImagePosition;
-    chromaKey?: string;
-    chromaTolerance?: number;
-    chromaSoftness?: number;
-    crossfade?: boolean;
-    disabled?: boolean;
-    respectReducedMotion?: boolean;
-    onProgress?: (detail: { progress: number; frame: number; totalFrames: number; ready: boolean; mode: string }) => void;
-}
-
-/** Cursor-following avatar with cached frame rendering and no per-pointer React renders. */
-export function GazeAvatar({
-    as = 'div',
-    sources,
-    frames,
-    spriteSrc,
-    poster,
-    cols = 1,
-    rows = 1,
-    frameCount,
-    axis = 'x',
-    trackTarget = 'window',
-    smoothing = 12,
-    deadzone = 0.035,
-    zones,
-    sensitivity = 1,
-    idlePosition = 0.5,
-    returnToIdle = true,
-    touchFallback = 'idle',
-    fit = 'contain',
-    position = 'bottom',
-    chromaKey,
-    chromaTolerance,
-    chromaSoftness,
-    crossfade = false,
-    disabled = false,
-    respectReducedMotion = true,
-    onProgress,
-    children,
-    ...rest
-}: GazeAvatarProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const onProgressRef = useRef(onProgress);
-    onProgressRef.current = onProgress;
-
-    const ref = useFX<HTMLElement>(
-        'gaze-avatar',
-        {
-            sources,
-            frames,
-            spriteSrc,
-            poster,
-            cols,
-            rows,
-            frameCount,
-            axis,
-            trackTarget,
-            smoothing,
-            deadzone,
-            zones,
-            sensitivity,
-            idlePosition,
-            returnToIdle,
-            touchFallback,
-            fit,
-            position,
-            chromaKey,
-            chromaTolerance,
-            chromaSoftness,
-            crossfade,
-            respectReducedMotion,
-            ...deviceOpts,
-        },
-        disabled
-    );
-
-    useEffect(() => {
-        const el = ref.current;
-        if (!el) return;
-        const handler = (e: Event) => {
-            const custom = e as CustomEvent<{ progress: number; frame: number; totalFrames: number; ready: boolean; mode: string }>;
-            onProgressRef.current?.(custom.detail);
-        };
-        el.addEventListener('fluxfx:scrub', handler);
-        return () => el.removeEventListener('fluxfx:scrub', handler);
-    }, [ref]);
-
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
-export interface ScrollPathProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
-    as?: React.ElementType;
-    /** CSS selector for target SVG path inside container (default: '[data-fx-path], path') */
-    pathSelector?: string;
-    /** Exponential smoothing speed (default: 10) */
-    damping?: number;
-    /** Viewport fraction where drawing begins (default: 0.72) */
-    offsetTop?: number;
-    /** Viewport fraction where drawing finishes (default: 0.35) */
-    offsetBottom?: number;
-    /** Keep waypoints marked as reached once scrolled past (default: false) */
-    once?: boolean;
-    respectReducedMotion?: boolean;
-    disabled?: boolean;
-    onWaypoint?: (detail: { element: HTMLElement; index: number; progress: number }) => void;
-}
-
-export function ScrollPath({
-    as = 'section',
-    pathSelector = '[data-fx-path], path',
-    damping = 10,
-    offsetTop = 0.72,
-    offsetBottom = 0.35,
-    once = false,
-    respectReducedMotion = true,
-    disabled = false,
-    onWaypoint,
-    children,
-    ...rest
-}: ScrollPathProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const onWaypointRef = useRef(onWaypoint);
-    onWaypointRef.current = onWaypoint;
-
-    const ref = useFX<HTMLElement>(
-        'scroll-path',
-        {
-            pathSelector,
-            damping,
-            offsetTop,
-            offsetBottom,
-            once,
-            respectReducedMotion,
-            ...deviceOpts,
-        },
-        disabled
-    );
-
-    useEffect(() => {
-        const el = ref.current;
-        if (!el) return;
-        const handler = (e: Event) => {
-            const custom = e as CustomEvent<{
-                element: HTMLElement;
-                index: number;
-                progress: number;
-            }>;
-            onWaypointRef.current?.(custom.detail);
-        };
-        el.addEventListener('fluxfx:waypoint', handler);
-        return () => el.removeEventListener('fluxfx:waypoint', handler);
     }, [ref]);
 
     return React.createElement(as, { ref, ...domRest }, children);
@@ -1476,8 +1592,17 @@ export interface FluxPendulumProps extends React.HTMLAttributes<HTMLElement>, De
     badgeImage?: string;
     badgeAlt?: string;
     badgeSize?: number;
+    badgeBg?: string;
+    badgeColor?: string;
+    badgeRadius?: number | string;
     ropeColor?: string;
     ropeWidth?: number;
+    ropeFlex?: number;
+    ropeHalo?: boolean;
+    badgeInertia?: number;
+    dynamicShadow?: boolean;
+    badgeGlint?: boolean;
+    maxAngle?: number;
     pivotX?: number;
     pivotY?: number;
     ropeLength?: number;
@@ -1502,8 +1627,17 @@ export function FluxPendulum({
     badgeImage,
     badgeAlt,
     badgeSize,
+    badgeBg,
+    badgeColor,
+    badgeRadius,
     ropeColor,
     ropeWidth,
+    ropeFlex,
+    ropeHalo,
+    badgeInertia,
+    dynamicShadow,
+    badgeGlint,
+    maxAngle,
     pivotX,
     pivotY,
     ropeLength,
@@ -1522,8 +1656,7 @@ export function FluxPendulum({
     children,
     ...rest
 }: FluxPendulumProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const ref = useRef<HTMLElement | null>(null);
+    const { deviceOpts, externalRef, domRest } = splitDeviceProps(rest);
     const onSlideChangeRef = useRef(onSlideChange);
     onSlideChangeRef.current = onSlideChange;
 
@@ -1532,19 +1665,31 @@ export function FluxPendulum({
         ? undefined
         : (badge as string | PendulumBadgeConfig | undefined);
 
-    useEffect(() => {
-        if (disabled || typeof window === 'undefined') return;
-        const el = ref.current;
-        if (!el) return;
+    const stableOnSlideChange = useRef(
+        (slide: PendulumSlide, idx: number, side: 'base' | 'reveal') => {
+            onSlideChangeRef.current?.(slide, idx, side);
+        }
+    ).current;
 
-        const destroy = FluxFX.apply(el, 'pendulum', {
+    const ref = useFX<HTMLElement>(
+        'pendulum',
+        {
             slides,
             badge: engineBadge,
             badgeImage,
             badgeAlt,
             badgeSize,
+            badgeBg,
+            badgeColor,
+            badgeRadius,
             ropeColor,
             ropeWidth,
+            ropeFlex,
+            ropeHalo,
+            badgeInertia,
+            dynamicShadow,
+            badgeGlint,
+            maxAngle,
             pivotX,
             pivotY,
             ropeLength,
@@ -1559,49 +1704,14 @@ export function FluxPendulum({
             interactive,
             respectReducedMotion,
             ...deviceOpts,
-            onSlideChange: (slide, idx, side) => {
-                onSlideChangeRef.current?.(slide, idx, side);
-            },
-        });
-
-        return () => {
-            destroy();
-        };
-    }, [
-        disabled,
-        slides,
-        engineBadge,
-        badgeImage,
-        badgeAlt,
-        badgeSize,
-        ropeColor,
-        ropeWidth,
-        pivotX,
-        pivotY,
-        ropeLength,
-        gravity,
-        damping,
-        speed,
-        autoSwing,
-        draggable,
-        cycleOnSwing,
-        clipBoth,
-        allowHtml,
-        interactive,
-        respectReducedMotion,
-        deviceOpts.device,
-        deviceOpts.devices,
-        deviceOpts.media,
-        deviceOpts.minWidth,
-        deviceOpts.maxWidth,
-        deviceOpts.disableOnMobile,
-        deviceOpts.disableOnDesktop,
-        deviceOpts.mobileBreakpoint,
-    ]);
+            onSlideChange: stableOnSlideChange,
+        },
+        disabled
+    );
 
     return React.createElement(
         as,
-        { ref, ...domRest },
+        { ref: mergeRefs(ref, externalRef), ...domRest },
         children,
         isReactBadge
             ? React.createElement('div', { 'data-flux-badge': '' }, badge as React.ReactNode)
@@ -1753,46 +1863,6 @@ export function CountUp({
     return React.createElement(as, { ref, ...domRest }, children);
 }
 
-export interface CursorTrailProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
-    as?: React.ElementType;
-    mode?: 'dots' | 'blob';
-    count?: number;
-    size?: number;
-    color?: string;
-    opacity?: number;
-    damping?: number;
-    mixBlendMode?: string;
-    zIndex?: number;
-    hideOnLeave?: boolean;
-    respectReducedMotion?: boolean;
-    disabled?: boolean;
-}
-
-export function CursorTrail({
-    as = 'div',
-    mode = 'dots',
-    count = 6,
-    size = 14,
-    color = 'currentColor',
-    opacity = 0.6,
-    damping = 14,
-    mixBlendMode = 'screen',
-    zIndex = 9995,
-    hideOnLeave = true,
-    respectReducedMotion = true,
-    disabled = false,
-    children,
-    ...rest
-}: CursorTrailProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const ref = useFX<HTMLElement>(
-        'cursor-trail',
-        { mode, count, size, color, opacity, damping, mixBlendMode, zIndex, hideOnLeave, respectReducedMotion, ...deviceOpts },
-        disabled
-    );
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
 export interface FlipCardProps extends React.HTMLAttributes<HTMLElement>, DeviceTargetingProps {
     as?: React.ElementType;
     axis?: 'x' | 'y';
@@ -1849,96 +1919,6 @@ export function StarfieldWarp({
     const { deviceOpts, domRest } = splitDeviceProps(rest);
     const ref = useFX<HTMLElement>(
         'starfield-warp',
-        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
-        disabled
-    );
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
-export function Smoke({
-    as = 'section',
-    speed = 1.0,
-    quality = 'medium',
-    colors = ['#64748b', '#94a3b8', '#e2e8f0'],
-    bgColor,
-    theme,
-    lightColors,
-    darkColors,
-    scrollColors,
-    trackScroll,
-    layer,
-    preserveBg,
-    adaptToSurface,
-    overlayOpacity,
-    interactive = true,
-    respectReducedMotion = true,
-    disabled = false,
-    children,
-    ...rest
-}: WebGLCommonProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const ref = useFX<HTMLElement>(
-        'smoke',
-        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
-        disabled
-    );
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
-export function FireEmbers({
-    as = 'section',
-    speed = 1.0,
-    quality = 'medium',
-    colors = ['#7f1d1d', '#f59e0b', '#fef3c7'],
-    bgColor,
-    theme,
-    lightColors,
-    darkColors,
-    scrollColors,
-    trackScroll,
-    layer,
-    preserveBg,
-    adaptToSurface,
-    overlayOpacity,
-    interactive = true,
-    respectReducedMotion = true,
-    disabled = false,
-    children,
-    ...rest
-}: WebGLCommonProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const ref = useFX<HTMLElement>(
-        'fire-embers',
-        { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
-        disabled
-    );
-    return React.createElement(as, { ref, ...domRest }, children);
-}
-
-export function WarpTrails({
-    as = 'section',
-    speed = 1.0,
-    quality = 'medium',
-    colors = ['#6366f1', '#22d3ee', '#f0abfc'],
-    bgColor,
-    theme,
-    lightColors,
-    darkColors,
-    scrollColors,
-    trackScroll,
-    layer,
-    preserveBg,
-    adaptToSurface,
-    overlayOpacity,
-    interactive = true,
-    respectReducedMotion = true,
-    disabled = false,
-    children,
-    ...rest
-}: WebGLCommonProps) {
-    const { deviceOpts, domRest } = splitDeviceProps(rest);
-    const ref = useFX<HTMLElement>(
-        'warp-trails',
         { speed, quality, colors, bgColor, theme, lightColors, darkColors, scrollColors, trackScroll, layer, preserveBg, adaptToSurface, overlayOpacity, interactive, respectReducedMotion, ...deviceOpts },
         disabled
     );

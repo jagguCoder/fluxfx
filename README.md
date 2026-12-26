@@ -1,9 +1,9 @@
 # FluxFX
 
-FluxFX is a TypeScript animation library for interactive web interfaces. It provides **12 WebGL2 shader effects** and **13 zero-WebGL DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
+FluxFX is a TypeScript animation library for interactive web interfaces. It provides **10 WebGL2 shader effects** and **10 zero-WebGL DOM motion effects** for plain HTML, JavaScript, React, Next.js, and Astro.
 
-- **WebGL2:** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Spotlight, Starfield Warp, Smoke, Fire Embers, Warp Trails
-- **DOM:** Tilt 3D, Pendulum, Magnetic, Depth Carousel, Motion Scrub, Gaze Avatar, Scroll Path, Card Stack, Card Reveal, Typewriter, Count Up, Cursor Trail, Flip Card
+- **WebGL2 (10):** Aurora, Liquid Metal, Fluid, Ink, Aetheria, Prism 3D, Brush Reveal, Fracture Surface Reveal, Face React, Starfield Warp
+- **DOM (10):** Tilt 3D, Pendulum, Magnetic, Depth Carousel, Motion Scrub, Card Stack, Card Reveal, Typewriter, Count Up, Flip Card
 - **Integrations:** HTML data attributes, JavaScript API, typed React components, and `useFX`
 - **Controls:** cleanup helpers, reduced-motion support, viewport pausing, and adaptive rendering options
 
@@ -74,31 +74,28 @@ if (element) {
 
 For a small declarative scene schema covering selected effects, see [Declarative scenes (PoC)](docs/reference/declarative-scenes.md).
 
-## Cursor-tracking avatar
+## Cursor-tracking character & 360° scrub
 
-Use a sprite grid for a multi-direction gaze, or pass individual pose images with `sources`. Gaze Avatar smooths pointer input on the shared engine ticker, ignores small movements around the center, and returns to the resting pose when the pointer leaves.
+Use a sprite grid, video clip, or ordered frames with `motion-scrub` (`preset="gaze"` or `"product"`). Motion Scrub runs a 120Hz coupled eye-head spring with soft anatomical joint limits and idle breathing.
 
 ```tsx
-import { GazeAvatar } from '@votax572002/fluxfx/react';
+import { MotionScrub } from '@votax572002/fluxfx/react';
 
 export function CharacterHero() {
   return (
-    <GazeAvatar
+    <MotionScrub
+      preset="gaze"
       spriteSrc="/images/avatar-poses.jpg"
       cols={3}
       rows={3}
       frameCount={9}
-      axis="xy"
-      smoothing={12}
-      deadzone={0.035}
-      idlePosition={0.5}
       style={{ minHeight: 420, position: 'relative', overflow: 'hidden' }}
     />
   );
 }
 ```
 
-The HTML API uses `data-fx="gaze-avatar"`; see the [Gaze Avatar guide](https://fluxfx.votax.website/docs/effects/gaze-avatar/) for source lists, custom zones, and touch fallback options.
+The HTML API uses `data-fx="motion-scrub"`; see the [Motion Scrub guide](https://fluxfx.votax.website/docs/effects/motion-scrub/) for source lists, 360° drag turntables, and touch fallback options.
 
 For a configurable, physics-based hanging swing, use the `pendulum` DOM effect through HTML attributes, the JavaScript API, or the `<Pendulum/>` React component. See [the Pendulum guide](https://fluxfx.votax.website/docs/effects/pendulum/).
 

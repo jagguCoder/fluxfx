@@ -44,13 +44,14 @@ export class DynamicResolution {
         const nextMin = Math.max(0.5, minScale);
         const nextMax = Math.max(nextMin, maxScale);
         const prev = this.currentScale;
+        const prevMax = this.maxScale;
 
         this.minScale = nextMin;
         this.maxScale = nextMax;
         this.currentScale = Math.min(nextMax, Math.max(nextMin, this.currentScale));
 
-        // If monitor upgraded to Retina (higher max), jump up cleanly and let hysteresis settle
-        if (nextMax > prev) {
+        // Only jump up when the display's max DPR itself increased (e.g. dragged onto Retina)
+        if (nextMax > prevMax + 0.01) {
             this.currentScale = nextMax;
         }
 
@@ -96,13 +97,15 @@ export class DynamicResolution {
 
         if (avg < this.upThresholdMs && this.currentScale < this.maxScale) {
             this.stableUpWindows++;
+            this.lastAdjustAt = now;
+            this.sampleCount = 0;
+            this.sampleIdx = 0;
             if (this.stableUpWindows >= 2) {
                 this.currentScale = Math.min(
                     this.maxScale,
                     Number((this.currentScale + 0.1).toFixed(2))
                 );
                 this.stableUpWindows = 0;
-                this.lastAdjustAt = now;
                 return true;
             }
         } else {

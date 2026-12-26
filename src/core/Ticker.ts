@@ -9,6 +9,7 @@ export class CentralizedTicker {
     private rafId: number | null = null;
     private startTime = 0;
     private lastTime = 0;
+    private hiddenAt = 0;
     private avgFrameTimeMs = 0;
     private isDocumentHidden = false;
 
@@ -21,15 +22,25 @@ export class CentralizedTicker {
 
     private handleVisibilityChange = (): void => {
         this.isDocumentHidden = typeof document !== 'undefined' ? document.hidden : false;
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
         if (this.isDocumentHidden) {
+            this.hiddenAt = now;
             this.stopLoop();
             performanceGuard.resetAll();
         } else if (this.listeners.size > 0) {
+            if (this.hiddenAt > 0 && this.startTime > 0) {
+                this.startTime += Math.max(0, now - this.hiddenAt);
+            }
+            this.hiddenAt = 0;
             this.lastTime = 0;
             this.startLoop();
         }
         this.visibilityListeners.forEach((cb) => {
-            cb(this.isDocumentHidden);
+            try {
+                cb(this.isDocumentHidden);
+            } catch {
+                // Isolate visibility listener errors
+            }
         });
     };
 
@@ -57,7 +68,11 @@ export class CentralizedTicker {
         const deltaSec = deltaMs * 0.001;
 
         this.listeners.forEach((cb) => {
-            cb(timeSec, deltaSec, now);
+            try {
+                cb(timeSec, deltaSec, now);
+            } catch (err) {
+                console.error('[FluxFX:Ticker] Uncaught tick listener error:', err);
+            }
         });
 
         if (this.listeners.size > 0 && !this.isDocumentHidden) {
@@ -130,5 +145,8 @@ export class CentralizedTicker {
     }
 }
 
-export const Ticker = new CentralizedTicker();
+const globalTickerHost = globalThis as unknown as { __FLUXFX_TICKER__?: CentralizedTicker };
+export const Ticker: CentralizedTicker =
+    globalTickerHost.__FLUXFX_TICKER__ ??
+    (globalTickerHost.__FLUXFX_TICKER__ = new CentralizedTicker());
 export const ticker = Ticker;

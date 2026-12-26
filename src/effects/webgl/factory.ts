@@ -152,7 +152,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                 feedbackFloat: config.feedbackShader ? (config.feedbackFloat ?? true) : undefined,
                 feedbackMaxDim:
                     typeof options.feedbackMaxDim === 'number' ? options.feedbackMaxDim : undefined,
-                speed: typeof options.speed === 'number' ? options.speed : 1.0,
+                speed: typeof options.speed === 'number' && Number.isFinite(options.speed) ? options.speed : 1.0,
                 quality,
                 colors: resolveEffectColors(options, config.defaultColors),
                 uniforms: config.resolveUniforms ? config.resolveUniforms(options) : undefined,
@@ -181,9 +181,14 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                     quad.render(time, delta);
                 },
                 setOptions(next) {
+                    const nextQuality = next.quality as QualityLevel | undefined;
                     quad.updateOptions({
-                        speed: typeof next.speed === 'number' ? next.speed : 1.0,
-                        quality: next.quality as QualityLevel | undefined,
+                        speed: typeof next.speed === 'number' && Number.isFinite(next.speed) ? next.speed : 1.0,
+                        quality: nextQuality,
+                        feedbackScale:
+                            config.feedbackShader && nextQuality
+                                ? resolveFeedbackScale(nextQuality)
+                                : undefined,
                         colors: resolveEffectColors(next, config.defaultColors),
                         uniforms: config.resolveUniforms ? config.resolveUniforms(next) : undefined,
                         textures: config.resolveTextures ? config.resolveTextures(next) : undefined,

@@ -1,6 +1,10 @@
 import { performanceGuard, type ProtectionLabel, type ProtectionTier } from './PerformanceGuard';
 import { Ticker } from './Ticker';
-import { WebGLQuad } from './webGLQuad';
+import {
+    getDefaultPendingMaxWebGL,
+    getWebGLBridge,
+    setMaxWebGLContextsBridge,
+} from './webglRegistry';
 import type { DevicePreset, FXInstance, FXOptions, FXPlugin } from './types';
 
 const DEVICE_QUERIES: Record<Exclude<DevicePreset, 'all'>, string> = {
@@ -338,7 +342,7 @@ export class FluxEngine {
 
 
     public setMaxWebGLContexts(limit: number): void {
-        WebGLQuad.setMaxActiveContexts(limit);
+        setMaxWebGLContextsBridge(limit);
     }
 
     public getStats(): FluxStats {
@@ -366,7 +370,10 @@ export class FluxEngine {
             typeof window.matchMedia === 'function' &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        const glStats = WebGLQuad.getRenderStats();
+        const glBridge = getWebGLBridge();
+        const glStats = glBridge
+            ? glBridge.getRenderStats()
+            : { activeRendering: 0, fps: 0, frameTimeMs: 0 };
         let fps = Ticker.fps;
         let frameTimeMs = Ticker.frameTimeMs;
 
@@ -386,10 +393,12 @@ export class FluxEngine {
             pausedEffects,
             activeLoops: Ticker.isRunning ? 1 : 0,
             registered: this.plugins.size,
-            webglContexts: WebGLQuad.activeContexts,
-            activeContexts: WebGLQuad.activeContexts,
-            maxWebGLContexts: WebGLQuad.maxActiveContexts,
-            suspendedContexts: WebGLQuad.suspendedContexts,
+            webglContexts: glBridge ? glBridge.getActiveContexts() : 0,
+            activeContexts: glBridge ? glBridge.getActiveContexts() : 0,
+            maxWebGLContexts: glBridge
+                ? glBridge.getMaxActiveContexts()
+                : getDefaultPendingMaxWebGL(),
+            suspendedContexts: glBridge ? glBridge.getSuspendedContexts() : 0,
             fps,
             frameTimeMs,
             reducedMotion,
@@ -495,7 +504,9 @@ export class FluxEngine {
 
         // Fallback: swap instance in-place while preserving existing cleanup handle
         try {
-            entry.instance.destroy();
+            const prev = entry.instance;
+            entry.instance = null;
+            prev.destroy();
             entry.instance = entry.plugin.mount(el, merged);
             entry.faulted = false;
             this.bindWake(entry);
@@ -505,6 +516,7 @@ export class FluxEngine {
             this.syncTickerState();
             return true;
         } catch (err) {
+            entry.instance = null;
             entry.faulted = true;
             console.error(`[FluxFX] Fallback remount error in "${name}":`, err);
             this.syncTickerState();
@@ -514,7 +526,14 @@ export class FluxEngine {
 
     public scan(root: ParentNode = document): void {
         if (typeof document === 'undefined') return;
-        const nodes = root.querySelectorAll<HTMLElement>('[data-fx]');
+        const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-fx]'));
+        if (
+            typeof HTMLElement !== 'undefined' &&
+            root instanceof HTMLElement &&
+            root.hasAttribute('data-fx')
+        ) {
+            nodes.unshift(root);
+        }
 
         nodes.forEach((el) => {
             const raw = el.getAttribute('data-fx');
@@ -532,15 +551,59 @@ export class FluxEngine {
         });
     }
 
+    private pendingInitRoots = new Set<ParentNode>();
+    private domContentLoadedBound = false;
+
     public init(root?: ParentNode): void {
         if (typeof document === 'undefined') return;
+        const target = root ?? document;
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => this.scan(root ?? document), {
-                once: true,
-            });
+            this.pendingInitRoots.add(target);
+            if (!this.domContentLoadedBound) {
+                this.domContentLoadedBound = true;
+                document.addEventListener(
+                    'DOMContentLoaded',
+                    () => {
+                        this.domContentLoadedBound = false;
+                        const roots = Array.from(this.pendingInitRoots);
+                        this.pendingInitRoots.clear();
+                        roots.forEach((r) => this.scan(r));
+                    },
+                    { once: true }
+                );
+            }
         } else {
-            this.scan(root ?? document);
+            this.scan(target);
         }
+    }
+
+    /**
+     * Re-reads dataset attributes on an element and hot-updates or remounts its effects.
+     * Essential for live page builders (Elementor, Bricks, Gutenberg, Divi).
+     */
+    public refresh(el: HTMLElement): void {
+        if (!el || !el.isConnected) return;
+        const raw = el.getAttribute('data-fx') || '';
+        const wanted = new Set(raw.trim().split(/\s+/).filter(Boolean));
+        const existing = this.activeByElement.get(el);
+
+        if (existing) {
+            for (const [name, entry] of Array.from(existing.entries())) {
+                if (!wanted.has(name)) {
+                    entry.destroy();
+                }
+            }
+        }
+
+        if (wanted.size === 0) return;
+        const options = this.parseDatasetOptions(el);
+        wanted.forEach((name) => {
+            if (existing?.has(name)) {
+                this.update(el, name, options);
+            } else {
+                this.apply(el, name, options);
+            }
+        });
     }
 
     public destroyAll(): void {
@@ -548,6 +611,50 @@ export class FluxEngine {
         for (let i = 0; i < entries.length; i++) {
             entries[i].destroy();
         }
+        this.visibilityObserver?.disconnect();
+        this.visibilityObserver = null;
+        getWebGLBridge()?.purgeRecycledContexts();
+        performanceGuard.resetAll(true);
+    }
+
+    /** Destroys mounted effects except those inside Astro transition:persist subtrees. */
+    public destroyTransient(): void {
+        const entries = Array.from(this.activeSet);
+        for (let i = 0; i < entries.length; i++) {
+            const el = entries[i].el;
+            if (el.closest('[data-astro-transition-persist]')) continue;
+            entries[i].destroy();
+        }
+        if (this.activeSet.size === 0) {
+            getWebGLBridge()?.purgeRecycledContexts();
+            performanceGuard.resetAll(true);
+        }
+    }
+
+    private splitSafeList(raw: string): string[] {
+        const out: string[] = [];
+        let cur = '';
+        let depth = 0;
+        for (let i = 0; i < raw.length; i++) {
+            const ch = raw[i];
+            if (ch === '(') depth++;
+            else if (ch === ')' && depth > 0) depth--;
+            if (ch === ',' && depth === 0) {
+                // Keep data:image/...;base64,... intact
+                if (/^data:[^,]*$/i.test(cur.trim())) {
+                    cur += ch;
+                    continue;
+                }
+                const item = cur.trim();
+                if (item) out.push(item);
+                cur = '';
+            } else {
+                cur += ch;
+            }
+        }
+        const last = cur.trim();
+        if (last) out.push(last);
+        return out;
     }
 
     private parseDatasetOptions(el: HTMLElement): FXOptions {
@@ -577,6 +684,15 @@ export class FluxEngine {
             'cycleOnSwing',
             'clipBoth',
             'allowHtml',
+            'ropeHalo',
+            'dynamicShadow',
+            'badgeGlint',
+            'shadow',
+            'hideNavOnEnd',
+            'lightMode',
+            'parallax',
+            'persistentFeedback',
+            'feedbackFloat',
             'smooth',
             'autoHideNav',
             'fadeHidden',
@@ -587,9 +703,13 @@ export class FluxEngine {
             'loop',
             'scramble',
             'cursor',
-            'hideOnLeave',
             'resetOnDoubleClick',
             'persistent',
+            'debugZones',
+            'idleLife',
+            'pinchAnywhere',
+            'memory',
+            'watchTyping',
         ]);
         const stringProps = new Set([
             'text',
@@ -598,10 +718,36 @@ export class FluxEngine {
             'scrambleChars',
             'cursorChar',
             'badge',
+            'badgeImage',
+            'badgeAlt',
             'selector',
             'tabSelector',
             'cardSelector',
             'navSelector',
+            'nav',
+            'src',
+            'media',
+            'baseSrc',
+            'revealSrc',
+            'topSrc',
+            'bottomSrc',
+            'baseImage',
+            'revealImage',
+            'depthMap',
+            'depthSrc',
+            'hurtSrc',
+            'angrySrc',
+            'shySrc',
+            'happySrc',
+            'blinkSrc',
+            'talkSrc',
+            'blushColor',
+            'expressionMask',
+            'deformMode',
+            'audioSelector',
+            'paperColor',
+            'paperTint',
+            'shadowColor',
             'color',
             'bgColor',
             'strokeColor',
@@ -628,17 +774,39 @@ export class FluxEngine {
                 opts[prop] = true;
             } else if (lower === 'false') {
                 opts[prop] = false;
+            } else if (
+                (prop === 'slides' || prop === 'customZones') &&
+                trimmed.startsWith('[')
+            ) {
+                try {
+                    const parsed = JSON.parse(trimmed);
+                    if (Array.isArray(parsed)) opts[prop] = parsed;
+                } catch {
+                    // ignore malformed JSON array attribute
+                }
+            } else if (
+                (prop === 'states' || prop === 'watchFocus' || prop === 'watchHover') &&
+                trimmed.startsWith('{')
+            ) {
+                try {
+                    const parsed = JSON.parse(trimmed);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) opts[prop] = parsed;
+                } catch {
+                    // ignore malformed JSON object attribute
+                }
             } else if (listProps.has(prop)) {
-                opts[prop] = trimmed
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean);
+                opts[prop] = this.splitSafeList(trimmed);
             } else if (prop === 'zones') {
                 opts.zones = trimmed
                     .split(',')
                     .map((s) => Number(s.trim()))
                     .filter((n) => Number.isFinite(n));
-            } else if (!stringProps.has(prop) && trimmed !== '' && !Number.isNaN(Number(trimmed))) {
+            } else if (
+                !stringProps.has(prop) &&
+                trimmed !== '' &&
+                Number.isFinite(Number(trimmed)) &&
+                !/^0x/i.test(trimmed)
+            ) {
                 opts[prop] = Number(trimmed);
             } else {
                 opts[prop] = trimmed;
@@ -648,5 +816,8 @@ export class FluxEngine {
     }
 }
 
-export const engine = new FluxEngine();
+const globalEngineHost = globalThis as unknown as { __FLUXFX_ENGINE__?: FluxEngine };
+export const engine: FluxEngine =
+    globalEngineHost.__FLUXFX_ENGINE__ ??
+    (globalEngineHost.__FLUXFX_ENGINE__ = new FluxEngine());
 export const Engine = engine;

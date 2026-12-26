@@ -34,16 +34,18 @@ void main() {
   vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
   float radius = length(p);
 
-  vec3 col = uBgColor;
+  vec3 starCol = vec3(0.0);
   float alpha = 0.0;
   int layers = uQuality < 0.25 ? 2 : (uQuality < 0.75 ? 3 : 4);
+  float pLen = length(p);
+  vec2 pDir = pLen > 1e-4 ? (p / pLen) : vec2(0.0, 1.0);
 
   for (int L = 0; L < 4; L++) {
     if (L >= layers) break;
     float fl = float(L);
     vec2 q = p * uDensity * (1.0 + fl * 0.55);
     q.y -= uScroll * uScrollShift * (1.0 + fl * 0.3);
-    q += normalize(p + vec2(1e-5)) * fract(uTime * uWarp * (0.6 + fl * 0.25)) * 0.65;
+    q += pDir * (uTime * uWarp * (0.6 + fl * 0.25) * 0.65);
 
     vec2 id = floor(q);
     vec2 f = fract(q) - 0.5;
@@ -51,21 +53,21 @@ void main() {
     vec2 off = vec2(starHash(id + 3.1), starHash(id + 7.7)) - 0.5;
     float d = length(f - off * 0.55);
 
-    float size = uStarSize * (0.7 + fl * 0.18);
+    float size = max(uStarSize, 0.004) * (0.7 + fl * 0.18);
     float star = 1.0 - smoothstep(size * 0.6, size * 1.4, d);
     float twinkle = mix(1.0, 0.55 + 0.45 * sin(uTime * (1.4 + rnd * 3.0) + rnd * 6.2831), uTwinkle);
     float mask = step(0.62, rnd);
     float amount = star * mask * twinkle * uGlow * (1.0 - fl * 0.12);
 
     vec3 tint = mix(mix(uColor1, uColor2, rnd), uColor3, fl / 3.0);
-    col += tint * amount;
-    alpha = max(alpha, amount);
+    starCol += tint * amount;
+    alpha = max(alpha, clamp(amount, 0.0, 1.0));
   }
 
   if (uTransparentBg > 0.5) {
-    fragColor = vec4(col * alpha, alpha);
+    fragColor = vec4(clamp(starCol, 0.0, 1.0) * alpha, alpha);
   } else {
-    fragColor = vec4(col, 1.0);
+    fragColor = vec4(clamp(uBgColor + starCol, 0.0, 1.0), 1.0);
   }
 }`;
 

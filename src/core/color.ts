@@ -11,6 +11,14 @@ export function toHexColor(input: unknown, fallback = '#ffffff'): string {
     const val = input.trim();
     if (!val) return fallback;
 
+    // Fast pure-JS hex path (works in SSR/Node without DOM as well)
+    const directHex = val.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (directHex) {
+        const raw = directHex[1];
+        const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
+        return '#' + full.toLowerCase();
+    }
+
     if (typeof document !== 'undefined') {
         if (!colorCtx) {
             const c = document.createElement('canvas');
@@ -20,8 +28,18 @@ export function toHexColor(input: unknown, fallback = '#ffffff'): string {
         }
 
         if (colorCtx) {
+            // Two-sentinel verification ensures invalid strings (e.g. "var(--x)" or typos)
+            // never falsely return '#010203' instead of fallback.
             colorCtx.fillStyle = '#010203';
             colorCtx.fillStyle = val;
+            const first = colorCtx.fillStyle;
+            if (first === '#010203') {
+                colorCtx.fillStyle = '#030201';
+                colorCtx.fillStyle = val;
+                if (colorCtx.fillStyle === '#030201') {
+                    return fallback;
+                }
+            }
             const computed = colorCtx.fillStyle;
 
             if (/^#[0-9a-f]{6}$/i.test(computed)) {
@@ -73,6 +91,30 @@ export function parseCssColorRgba(input: string): [number, number, number, numbe
             parseInt(full.slice(4, 6), 16) / 255,
             1,
         ];
+    }
+
+    // CSS Color 4 fallback (oklch / oklab / color(display-p3 ...)) via 1x1 canvas pixel readback
+    if (typeof document !== 'undefined') {
+        if (!colorCtx) {
+            const c = document.createElement('canvas');
+            c.width = 1;
+            c.height = 1;
+            colorCtx = c.getContext('2d', { willReadFrequently: true });
+        }
+        if (colorCtx) {
+            colorCtx.fillStyle = '#010203';
+            colorCtx.fillStyle = val;
+            const first = colorCtx.fillStyle;
+            if (first === '#010203') {
+                colorCtx.fillStyle = '#030201';
+                colorCtx.fillStyle = val;
+                if (colorCtx.fillStyle === '#030201') return null;
+            }
+            colorCtx.clearRect(0, 0, 1, 1);
+            colorCtx.fillRect(0, 0, 1, 1);
+            const data = colorCtx.getImageData(0, 0, 1, 1).data;
+            return [data[0] / 255, data[1] / 255, data[2] / 255, data[3] / 255];
+        }
     }
 
     return null;

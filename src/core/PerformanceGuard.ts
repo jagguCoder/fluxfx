@@ -108,13 +108,23 @@ export class PerformanceGuard {
         this.mainChannel.reset();
     }
 
-    public resetAll(): void {
+    public resetAll(resetTier = false): void {
         this.mainChannel.reset();
         this.gpuChannel.reset();
         this.badChecks = 0;
         this.goodChecks = 0;
         this.lastAvgFrameMs = 0;
         this.lastSlowRatio = 0;
+        this.lastEvalAt = 0;
+        if (resetTier) {
+            this.clearSurvivalProbe();
+            if (this.currentTier !== 0) {
+                const prev = this.currentTier;
+                this.currentTier = 0;
+                this.lastTransitionAt = 0;
+                this.listeners.forEach((cb) => cb(0, prev));
+            }
+        }
     }
 
     public onTierChange(listener: ProtectionTierListener): () => void {
@@ -179,8 +189,15 @@ export class PerformanceGuard {
 
         if (mainReady) {
             const m = this.mainChannel.compute();
-            avgMs = Math.max(avgMs, m.avgMs);
-            slowRatio = Math.max(slowRatio, m.slowRatio);
+            // Steady 30Hz native RAF (iOS/macOS Low Power Mode: ~33.3ms/frame) is an OS display cadence,
+            // not main-thread jank; avoid infinite Tier-3 survival kill loops when frames stay under 38ms.
+            const isSteadyLowPower30Hz = m.avgMs >= 30.5 && m.avgMs <= 36.5 && m.slowRatio >= 0.85;
+            if (!isSteadyLowPower30Hz) {
+                avgMs = Math.max(avgMs, m.avgMs);
+                slowRatio = Math.max(slowRatio, m.slowRatio);
+            } else {
+                avgMs = Math.max(avgMs, m.avgMs * 0.5);
+            }
         }
 
         if (gpuReady) {
@@ -238,4 +255,7 @@ export class PerformanceGuard {
     }
 }
 
-export const performanceGuard = new PerformanceGuard();
+const globalPerfHost = globalThis as unknown as { __FLUXFX_PERF_GUARD__?: PerformanceGuard };
+export const performanceGuard: PerformanceGuard =
+    globalPerfHost.__FLUXFX_PERF_GUARD__ ??
+    (globalPerfHost.__FLUXFX_PERF_GUARD__ = new PerformanceGuard());

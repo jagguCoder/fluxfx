@@ -1,6 +1,7 @@
 import { BufferPool } from './BufferPool';
 import { performanceGuard, type ProtectionTier } from './PerformanceGuard';
 import { DynamicResolution } from './DynamicResolution';
+import { registerWebGLBridge } from './webglRegistry';
 import { adaptPaletteForSurface, adaptPaletteForTheme, detectElementIsDark, getElementSurfaceRgba, toHexColor, type RgbTuple } from './color';
 import {
     createWebGLWorker,
@@ -115,6 +116,19 @@ export class WebGLQuad {
         if (this.recycledMainContexts.length >= poolCap) return false;
         this.recycledMainContexts.push({ canvas, gl });
         return true;
+    }
+
+    public static purgeRecycledContexts(): void {
+        while (this.recycledMainContexts.length > 0) {
+            const entry = this.recycledMainContexts.pop()!;
+            try {
+                if (!entry.gl.isContextLost()) {
+                    entry.gl.getExtension('WEBGL_lose_context')?.loseContext();
+                }
+            } catch {
+                // Ignore teardown error
+            }
+        }
     }
 
     public static get activeContexts(): number {
@@ -358,6 +372,10 @@ export class WebGLQuad {
     private lastSurfaceKey = '';
     private lastSurfaceCheckAt = 0;
     private isSurfaceAdapted = false;
+    private isFixedFullscreen = false;
+    private cachedRect: { left: number; top: number; right: number; bottom: number; width: number; height: number } | null = null;
+    private rectDirty = true;
+    private hasRectListeners = false;
 
     constructor(container: HTMLElement, options: WebGLQuadOptions) {
         this.container = container;
@@ -388,6 +406,9 @@ export class WebGLQuad {
             typeof document !== 'undefined' && this.container === document.body;
 
         const computed = window.getComputedStyle(this.container);
+        this.isFixedFullscreen =
+            this.isBodyMount ||
+            (computed.position === 'fixed' && this.container.classList.contains('fxp-page-layer'));
         if (computed.position === 'static') {
             this.container.style.position = 'relative';
         }
@@ -419,7 +440,16 @@ export class WebGLQuad {
         this.resolvedDarkTheme = this.detectDarkTheme(this.themeMode);
         this.currentTheme = this.resolvedDarkTheme ? 1.0 : 0.0;
 
-        const rect = this.container.getBoundingClientRect();
+        const rect = this.isBodyMount
+            ? {
+                  width: typeof window !== 'undefined' ? window.innerWidth || 1 : 1,
+                  height: typeof window !== 'undefined' ? window.innerHeight || 1 : 1,
+                  top: 0,
+                  left: 0,
+                  right: typeof window !== 'undefined' ? window.innerWidth || 1 : 1,
+                  bottom: typeof window !== 'undefined' ? window.innerHeight || 1 : 1,
+              }
+            : this.container.getBoundingClientRect();
         this.width = Math.max(1, Math.floor(rect.width));
         this.height = Math.max(1, Math.floor(rect.height));
 
@@ -706,7 +736,16 @@ export class WebGLQuad {
         this.canvas.replaceWith(freshCanvas);
         this.canvas = freshCanvas;
 
-        const rect = this.container.getBoundingClientRect();
+        const rect = this.isBodyMount
+            ? {
+                  width: typeof window !== 'undefined' ? window.innerWidth || 1 : 1,
+                  height: typeof window !== 'undefined' ? window.innerHeight || 1 : 1,
+                  top: 0,
+                  left: 0,
+                  right: typeof window !== 'undefined' ? window.innerWidth || 1 : 1,
+                  bottom: typeof window !== 'undefined' ? window.innerHeight || 1 : 1,
+              }
+            : this.container.getBoundingClientRect();
         this.width = Math.max(1, Math.floor(rect.width));
         this.height = Math.max(1, Math.floor(rect.height));
 
@@ -1027,6 +1066,8 @@ export class WebGLQuad {
     private bindThemeWatchers(): void {
         this.unbindThemeWatchers();
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
+        // Skip DOM MutationObserver completely when theme is explicitly pinned ('dark'/'light')
+        if (this.themeMode !== 'auto') return;
 
         if (typeof window.matchMedia === 'function') {
             this.colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1037,19 +1078,13 @@ export class WebGLQuad {
 
         if (typeof MutationObserver !== 'undefined') {
             this.themeMutationObserver = new MutationObserver(this.handleThemeChange);
-            const attrFilter = ['class', 'data-theme', 'data-mode', 'data-bs-theme', 'style'];
+            const attrFilter = ['class', 'data-theme', 'data-mode', 'data-bs-theme'];
             this.themeMutationObserver.observe(document.documentElement, {
                 attributes: true,
                 attributeFilter: attrFilter,
             });
             if (document.body) {
                 this.themeMutationObserver.observe(document.body, {
-                    attributes: true,
-                    attributeFilter: attrFilter,
-                });
-            }
-            if (this.container !== document.body && this.container !== document.documentElement) {
-                this.themeMutationObserver.observe(this.container, {
                     attributes: true,
                     attributeFilter: attrFilter,
                 });
@@ -1135,8 +1170,33 @@ export class WebGLQuad {
         }
     }
 
+    private invalidateRect = (): void => {
+        this.rectDirty = true;
+    };
+
+    private getCachedRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+        if ((this.isBodyMount || this.isFixedFullscreen) && typeof window !== 'undefined') {
+            const vw = window.innerWidth || 1;
+            const vh = window.innerHeight || 1;
+            return { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+        }
+        if (this.rectDirty || !this.cachedRect) {
+            const r = this.container.getBoundingClientRect();
+            this.cachedRect = {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+                width: r.width,
+                height: r.height,
+            };
+            this.rectDirty = false;
+        }
+        return this.cachedRect;
+    }
+
     private getLocalTouchCoords(touch: Touch): [number, number] | null {
-        const rect = this.container.getBoundingClientRect();
+        const rect = this.getCachedRect();
         if (rect.width <= 0 || rect.height <= 0) return null;
         const x = (touch.clientX - rect.left) / rect.width;
         const y = 1.0 - (touch.clientY - rect.top) / rect.height;
@@ -1630,9 +1690,16 @@ export class WebGLQuad {
         let gl: WebGL2RenderingContext | null = null;
         const recycled = WebGLQuad.acquireRecycledMainContext();
         if (recycled) {
-            recycled.canvas.style.background = '';
+            recycled.canvas.style.cssText = '';
+            recycled.canvas.style.position = this.isBodyMount ? 'fixed' : 'absolute';
+            recycled.canvas.style.inset = '0';
+            recycled.canvas.style.width = '100%';
+            recycled.canvas.style.height = '100%';
+            recycled.canvas.style.pointerEvents = 'none';
+            recycled.canvas.style.display = 'block';
             this.canvas.replaceWith(recycled.canvas);
             this.canvas = recycled.canvas;
+            this.applyCanvasLayerStyle();
             gl = recycled.gl;
         } else {
             gl = this.canvas.getContext('webgl2', {
@@ -1912,12 +1979,19 @@ export class WebGLQuad {
         this.prevFrameDrew = true;
     }
 
-    public renderOnce(timeSec?: number, deltaSec?: number): void {
+    public renderOnce(_timeSec?: number, _deltaSec?: number): void {
+        if (this.isDestroyed || this.isContextLost || this.isBudgetSuspended) return;
         if (this.isOffscreen && this.worker) {
             this.worker.postMessage({ type: 'renderOnce' });
             return;
         }
-        this.render(timeSec, deltaSec);
+        if (!this.gl || !this.programEntry) return;
+        if (this.needsResize) {
+            this.needsResize = false;
+            this.applyCanvasSize();
+        }
+        this.drawMainThreadFrame();
+        this.prevFrameDrew = true;
     }
 
     private applyProtectionState(): void {
@@ -2024,7 +2098,11 @@ export class WebGLQuad {
         const changedUniforms = this.seedUniformsFromOptions(next, false);
         if (next.preserveBg !== undefined || next.layer !== undefined) {
             const preserve = this.shouldPreserveBg();
-            const val = preserve ? 1.0 : Number(this.customUniforms.get('uTransparentBg') ?? 0.0);
+            const explicitTrans =
+                next.uniforms && typeof next.uniforms.uTransparentBg === 'number'
+                    ? next.uniforms.uTransparentBg
+                    : 0.0;
+            const val = preserve ? 1.0 : explicitTrans;
             this.customUniforms.set('uTransparentBg', val);
             changedUniforms.uTransparentBg = val;
         }
@@ -2113,7 +2191,7 @@ export class WebGLQuad {
     };
 
     private getLocalPointerCoords(e: PointerEvent): [number, number] | null {
-        const rect = this.container.getBoundingClientRect();
+        const rect = this.getCachedRect();
         if (rect.width <= 0 || rect.height <= 0) return null;
 
         if (
@@ -2163,6 +2241,7 @@ export class WebGLQuad {
 
     private handlePointerEnter = (e: PointerEvent): void => {
         if (this.isPaused || this.isHiddenByViewport || this.isReducedMotion) return;
+        this.rectDirty = true;
         if (this.isShadowedByChildInteractive(e.target)) {
             if (this.isPointerInside) this.handlePointerLeave();
             return;
@@ -2293,6 +2372,11 @@ export class WebGLQuad {
             this.container.addEventListener('pointerdown', this.handlePointerDown, { passive: true });
             window.addEventListener('pointerup', this.handlePointerUp, { passive: true });
             window.addEventListener('pointercancel', this.handlePointerUp, { passive: true });
+            if (!this.hasRectListeners && !this.isBodyMount && !this.isFixedFullscreen) {
+                window.addEventListener('scroll', this.invalidateRect, { passive: true });
+                window.addEventListener('resize', this.invalidateRect, { passive: true });
+                this.hasRectListeners = true;
+            }
             this.hasPointerListener = true;
         } else if (!this.interactive && this.hasPointerListener) {
             this.container.removeEventListener('pointerenter', this.handlePointerEnter);
@@ -2301,6 +2385,11 @@ export class WebGLQuad {
             this.container.removeEventListener('pointerdown', this.handlePointerDown);
             window.removeEventListener('pointerup', this.handlePointerUp);
             window.removeEventListener('pointercancel', this.handlePointerUp);
+            if (this.hasRectListeners) {
+                window.removeEventListener('scroll', this.invalidateRect);
+                window.removeEventListener('resize', this.invalidateRect);
+                this.hasRectListeners = false;
+            }
             this.handlePointerLeave();
             this.hasPointerListener = false;
         }
@@ -2329,11 +2418,11 @@ export class WebGLQuad {
 
     private bindObservers(pauseWhenHidden: boolean): void {
         if (typeof ResizeObserver !== 'undefined') {
-            this.resizeObserver = new ResizeObserver((entries) => {
-                const entry = entries[0];
-                if (!entry) return;
-                const nextW = Math.max(1, Math.floor(entry.contentRect.width));
-                const nextH = Math.max(1, Math.floor(entry.contentRect.height));
+            this.resizeObserver = new ResizeObserver(() => {
+                this.rectDirty = true;
+                const r = this.getCachedRect();
+                const nextW = Math.max(1, Math.floor(r.width));
+                const nextH = Math.max(1, Math.floor(r.height));
                 if (nextW === this.width && nextH === this.height) return;
 
                 this.width = nextW;
@@ -2433,10 +2522,13 @@ export class WebGLQuad {
     public get isIdle(): boolean {
         return (
             this.isDestroyed ||
+            this.isOffscreen ||
             this.isPaused ||
             this.isHiddenByViewport ||
             this.isReducedMotion ||
-            this.isContextLost
+            this.isContextLost ||
+            this.isSurvivalSuspended ||
+            this.isBudgetSuspended
         );
     }
 
@@ -2542,6 +2634,12 @@ export class WebGLQuad {
             this.hasPointerListener = false;
         }
 
+        if (this.hasRectListeners) {
+            window.removeEventListener('scroll', this.invalidateRect);
+            window.removeEventListener('resize', this.invalidateRect);
+            this.hasRectListeners = false;
+        }
+
         if (this.hasScrollListener) {
             window.removeEventListener('scroll', this.handleScroll);
             this.hasScrollListener = false;
@@ -2624,15 +2722,23 @@ export class WebGLQuad {
         const sizeUniform = `${name}Size`;
         const readyUniform = `${name}Ready`;
         this.customUniforms.set(sizeUniform, [width, height]);
-        this.customUniforms.set(readyUniform, 1.0);
 
         if (this.isOffscreen && this.worker && typeof createImageBitmap === 'function') {
-            createImageBitmap(img)
+            const expectedToken = this.textureLoadTokens.get(name);
+            const targetWorker = this.worker;
+            // premultiplyAlpha: 'none' keeps Worker textures 100% identical to main-thread straight-alpha textures (zero dark halo fringing!)
+            createImageBitmap(img, { premultiplyAlpha: 'none' })
                 .then((bitmap) => {
-                    if (this.isDestroyed || !this.isOffscreen || !this.worker) {
+                    if (
+                        this.isDestroyed ||
+                        !this.isOffscreen ||
+                        this.worker !== targetWorker ||
+                        this.textureLoadTokens.get(name) !== expectedToken
+                    ) {
                         bitmap.close();
                         return;
                     }
+                    this.customUniforms.set(readyUniform, 1.0);
                     this.worker.postMessage(
                         {
                             type: 'texture',
@@ -2653,6 +2759,8 @@ export class WebGLQuad {
             return;
         }
 
+        this.customUniforms.set(readyUniform, 1.0);
+
         if (this.gl && !this.isContextLost) {
             const gl = this.gl;
             let texEntry = this.mainTextures.get(name);
@@ -2663,11 +2771,21 @@ export class WebGLQuad {
             if (tex) {
                 gl.activeTexture(gl.TEXTURE0 + unit);
                 gl.bindTexture(gl.TEXTURE_2D, tex);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+                // WebGL2 supports NPOT mipmaps natively: trilinear + anisotropic filtering prevents jagged/blurry downscaled photos!
+                gl.generateMipmap(gl.TEXTURE_2D);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                const aniso =
+                    gl.getExtension('EXT_texture_filter_anisotropic') ||
+                    gl.getExtension('MOZ_EXT_texture_filter_anisotropic') ||
+                    gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+                if (aniso) {
+                    const maxAniso = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+                    gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+                }
                 gl.bindTexture(gl.TEXTURE_2D, null);
                 this.mainTextures.set(name, { unit, tex });
                 this.pushUniformBatch({
@@ -2765,3 +2883,12 @@ export class WebGLQuad {
         }
     }
 }
+
+registerWebGLBridge({
+    getActiveContexts: () => WebGLQuad.activeContexts,
+    getMaxActiveContexts: () => WebGLQuad.maxActiveContexts,
+    getSuspendedContexts: () => WebGLQuad.suspendedContexts,
+    setMaxActiveContexts: (limit: number) => WebGLQuad.setMaxActiveContexts(limit),
+    getRenderStats: () => WebGLQuad.getRenderStats(),
+    purgeRecycledContexts: () => WebGLQuad.purgeRecycledContexts(),
+});

@@ -75,7 +75,7 @@ export const magneticEffect: FXPlugin = {
         };
 
         const onPointerMove = (e: PointerEvent) => {
-            if (isPaused || isReducedMotion) return;
+            if (isPaused || isReducedMotion || e.pointerType === 'touch') return;
             if (rectDirty || !cachedRect) {
                 refreshRect();
             }
@@ -119,7 +119,8 @@ export const magneticEffect: FXPlugin = {
             update(_time, delta) {
                 if (!isDirty || isPaused || isReducedMotion) return;
 
-                const ease = 1 - Math.exp(-10 * delta);
+                const dt = Math.min(Math.max(Number.isFinite(delta) ? delta : 0.016, 0.001), 0.05);
+                const ease = 1 - Math.exp(-10 * dt);
                 curX += (targetX - curX) * ease;
                 curY += (targetY - curY) * ease;
 

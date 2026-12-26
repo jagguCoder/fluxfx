@@ -319,16 +319,24 @@ function shouldUseMultiBrush(el: HTMLElement, options: FXOptions): boolean {
     if (
         options.topSrc !== undefined ||
         options.bottomSrc !== undefined ||
+        options.baseSrc !== undefined ||
+        options.revealSrc !== undefined ||
         options.mode !== undefined ||
+        options.persistent !== undefined ||
+        options.trigger !== undefined ||
+        options.resetOnDoubleClick !== undefined ||
         options.autoPeek !== undefined ||
         options.divider !== undefined ||
         options.dividerColor !== undefined ||
+        options.restProgress !== undefined ||
+        options.axis !== undefined ||
+        options.invert !== undefined ||
         options.heal !== undefined ||
         options.grain !== undefined
     ) {
         return true;
     }
-    return Boolean(el.querySelector('[data-fx-top], [data-fx-bottom]'));
+    return Boolean(el.querySelector('[data-fx-top], [data-fx-bottom], [data-fx-reset], [data-fx-reveal]'));
 }
 
 export const brushRevealEffect: FXPlugin = {

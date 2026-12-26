@@ -17,6 +17,11 @@ uniform vec2 uMouseVel;
 uniform float uMouseDown;
 uniform float uMouseActive;
 uniform float uReset;
+uniform float uRevealAll;
+uniform float uSeedPeek;
+uniform float uInitialTear;
+uniform float uRequirePress;
+uniform float uSuppressStamp;
 uniform float uHeal;
 uniform float uRadius;
 `;
@@ -63,13 +68,29 @@ float samplePrev(vec2 uv) {
 }
 
 void main() {
-  if (uReset > 0.5) {
-    fragColor = vec4(0.0);
+  if (uRevealAll > 0.5) {
+    fragColor = vec4(1.0, 0.0, 0.0, 1.0);
     return;
   }
 
-  float prev = texture(uPrevFrame, vUv).r;
-  float mask = prev;
+  float mask = uReset > 0.5 ? 0.0 : texture(uPrevFrame, vUv).r;
+  vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+
+  // Optional organic pre-torn teaser peek so visitors immediately notice the interactive paper surface
+  if (uSeedPeek > 0.5 && uInitialTear > 0.01) {
+    vec2 peekCenter = vec2(0.74, 0.36);
+    float peekRad = clamp(uInitialTear, 0.0, 1.0) * 0.24 + 0.06;
+    float dPeek = length((vUv - peekCenter) * aspect);
+    float domePeek = clamp(1.0 - dPeek / peekRad, 0.0, 1.0);
+    mask = max(mask, pow(domePeek, 1.05));
+  }
+
+  if (uReset > 0.5) {
+    fragColor = vec4(mask, 0.0, 0.0, 1.0);
+    return;
+  }
+
+  float prev = mask;
 
   // Frame-rate independent isotropic Eikonal level-set erosion
   if (uHeal > 0.001) {
@@ -100,13 +121,17 @@ void main() {
   }
 
   // Smooth conical/bell capsule stamp (sharp fractal cut happens in display)
-  bool pointerInside = uMouseActive > 0.05
+  bool pointerInside = uSuppressStamp < 0.5
+    && uMouseActive > 0.05
     && uMouse.x >= 0.0 && uMouse.x <= 1.0
     && uMouse.y >= 0.0 && uMouse.y <= 1.0;
 
   float moveSpeed = length(uMouseVel);
-  if (pointerInside && (moveSpeed > 0.0015 || uMouseDown > 0.5)) {
-    vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+  bool wantsStamp = uRequirePress > 0.5
+    ? (uMouseDown > 0.5)
+    : (moveSpeed > 0.0015 || uMouseDown > 0.5);
+
+  if (pointerInside && wantsStamp) {
     float stepDt = clamp(uDelta, 0.004, 0.05);
     vec2 prevMouse = uMouse - clamp(uMouseVel * stepDt * 1.4, vec2(-0.18), vec2(0.18));
     vec2 pa = (vUv - prevMouse) * aspect;
@@ -229,11 +254,15 @@ void main() {
 
   vec4 baseCol = texture(uBaseTex, clamp(vec2(baseUv.x, 1.0 - baseUv.y) + parallax, 0.0, 1.0));
   vec3 baseColor = baseCol.rgb;
+  float baseAlpha = baseCol.a;
 
   vec3 revealColor = baseColor;
+  float revealAlpha = baseAlpha;
   if (uRevealTexReady > 0.5) {
     vec2 revUv = computeFitUv(vUv, uResolution, max(uRevealTexSize, vec2(1.0)), uFit, uPosition);
-    revealColor = texture(uRevealTex, clamp(vec2(revUv.x, 1.0 - revUv.y) + parallax, 0.0, 1.0)).rgb;
+    vec4 revCol = texture(uRevealTex, clamp(vec2(revUv.x, 1.0 - revUv.y) + parallax, 0.0, 1.0));
+    revealColor = revCol.rgb;
+    revealAlpha = revCol.a;
   }
 
   vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
@@ -250,11 +279,31 @@ void main() {
   vec2 uphillIso = gradLen > 1e-4 ? (gradVec / gradLen) : vec2(0.0);
   vec2 uphillUv = uphillIso * invAspect;
 
-  // Coarse early-out including max flange reach (0.036 UV)
+  // Coarse early-out #1 (untouched top paper — 0 noise octaves)
   float maxProbe = max(S, texture(uFeedback, clamp(vUv + uphillUv * 0.036, 0.0, 1.0)).r);
   if (maxProbe < 0.16) {
-    fragColor = vec4(baseColor, 1.0);
+    if (uHasBgColor > 0.5 && uTransparentBg < 0.5) {
+      fragColor = vec4(mix(uBgColor, baseColor, baseAlpha), 1.0);
+    } else {
+      fragColor = vec4(baseColor * baseAlpha, baseAlpha);
+    }
     return;
+  }
+
+  // Coarse early-out #2 (fully torn interior far from cast shadow — 0 noise octaves on Safari/Metal & mobile!)
+  vec2 shOff1 = vec2(-0.011, 0.014) * invAspect;
+  vec2 shOff2 = vec2(-0.024, 0.030) * invAspect;
+  if (S > 0.86 && sR > 0.86 && sL > 0.86 && sT > 0.86 && sB > 0.86) {
+    float sSh1 = texture(uFeedback, clamp(vUv + shOff1, 0.0, 1.0)).r;
+    float sSh2 = texture(uFeedback, clamp(vUv + shOff2, 0.0, 1.0)).r;
+    if (sSh1 > 0.86 && sSh2 > 0.86) {
+      if (uHasBgColor > 0.5 && uTransparentBg < 0.5) {
+        fragColor = vec4(mix(uBgColor, revealColor, revealAlpha), 1.0);
+      } else {
+        fragColor = vec4(revealColor * revealAlpha, revealAlpha);
+      }
+      return;
+    }
   }
 
   float microFiber;
@@ -275,35 +324,47 @@ void main() {
   float phiFull = evalHolePhi(vUv + uphillUv * flangeUv, aspect);
   float phiTopCoat = max(phiHole, max(phiHalf, phiFull));
 
-  float aaHole = max(fwidth(phiHole), 0.003);
-  float aaTop  = max(fwidth(phiTopCoat), 0.003);
+  // Analytical AA avoids calling fwidth() after divergent per-pixel early-return branches (Safari/Metal safe)
+  float pxScale = 1.6 / max(min(uResolution.x, uResolution.y), 1.0);
+  float aaHole = max(pxScale * 2.4, 0.0035);
+  float aaTop  = max(pxScale * 2.8, 0.004);
   float hole = smoothstep(-aaHole, aaHole, phiHole);
   float topRipped = smoothstep(-aaTop, aaTop, phiTopCoat);
   float paperFlange = clamp(topRipped - hole, 0.0, 1.0);
 
-  // Fibrous white cellulose pulp + curled edge
-  float flangePos = clamp(phiTopCoat / max(phiTopCoat - phiHole, 0.004), 0.0, 1.0);
-  float fiberGrain = fbm(vUv * aspect * 135.0 + wp * 0.8);
-  float finePulp = 0.84 + 0.16 * fiberGrain;
-  float outerBevel = mix(0.76, 1.0, smoothstep(0.0, 0.18, flangePos));
-  float innerCurl  = mix(1.03, 0.90, smoothstep(0.72, 1.0, flangePos));
-  vec3 basePaperTint = uHasPaperColor > 0.5 ? uPaperColor : uColor1;
-  vec3 paperColor  = basePaperTint * finePulp * outerBevel * innerCurl;
+  // Fibrous white cellulose pulp + curled edge (evaluated only when outside pure hole)
+  vec3 paperColor = vec3(0.0);
+  if (paperFlange > 0.001) {
+    float flangePos = clamp(phiTopCoat / max(phiTopCoat - phiHole, 0.004), 0.0, 1.0);
+    float fiberGrain = fbm(vUv * aspect * 135.0 + wp * 0.8);
+    float finePulp = 0.84 + 0.16 * fiberGrain;
+    float outerBevel = mix(0.76, 1.0, smoothstep(0.0, 0.18, flangePos));
+    float innerCurl  = mix(1.03, 0.90, smoothstep(0.72, 1.0, flangePos));
+    vec3 basePaperTint = uHasPaperColor > 0.5 ? uPaperColor : uColor1;
+    paperColor = basePaperTint * finePulp * outerBevel * innerCurl;
+  }
 
-  // Matching jagged cast shadow onto revealed layer
-  vec2 shOff1 = vec2(-0.011, 0.014) * invAspect;
-  vec2 shOff2 = vec2(-0.024, 0.030) * invAspect;
-  float phiSh1 = evalHolePhiFast(vUv + shOff1, aspect);
-  float phiSh2 = evalHolePhiFast(vUv + shOff2, aspect);
-  float shCore = hole * (1.0 - smoothstep(-0.035, 0.035, phiSh1));
-  float shSoft = hole * (1.0 - smoothstep(-0.12, 0.08, phiSh2));
-  float castShadow = clamp((shCore * 0.56 + shSoft * 0.28) * clamp(uShadowStrength, 0.0, 1.5), 0.0, 0.82);
+  // Matching jagged cast shadow onto revealed layer (evaluated only inside hole)
+  float castShadow = 0.0;
+  if (hole > 0.001 && uShadowStrength > 0.001) {
+    float phiSh1 = evalHolePhiFast(vUv + shOff1, aspect);
+    float phiSh2 = evalHolePhiFast(vUv + shOff2, aspect);
+    float shCore = hole * (1.0 - smoothstep(-0.035, 0.035, phiSh1));
+    float shSoft = hole * (1.0 - smoothstep(-0.12, 0.08, phiSh2));
+    castShadow = clamp((shCore * 0.56 + shSoft * 0.28) * clamp(uShadowStrength, 0.0, 1.5), 0.0, 0.82);
+  }
 
   vec3 shadowTint = uHasShadowColor > 0.5 ? uShadowColor : min(uColor3, vec3(0.25));
   vec3 revealShaded = mix(revealColor, revealColor * shadowTint, castShadow);
+  float outAlpha = mix(baseAlpha, revealAlpha, hole);
   vec3 col = mix(baseColor, revealShaded, hole);
   col = mix(col, paperColor, paperFlange);
-  fragColor = vec4(col, 1.0);
+  outAlpha = max(outAlpha, paperFlange * baseAlpha);
+  if (uHasBgColor > 0.5 && uTransparentBg < 0.5) {
+    fragColor = vec4(mix(uBgColor, col, outAlpha), 1.0);
+  } else {
+    fragColor = vec4(col * outAlpha, outAlpha);
+  }
 }`;
 
 function resolveFitValue(fit: unknown): number {
@@ -333,6 +394,11 @@ function resolveTextures(options: FXOptions): Record<string, string> {
   };
 }
 
+function resolveTriggerPress(options: FXOptions): number {
+  const raw = optStr(options, 'trigger', 'hover').trim().toLowerCase();
+  return raw === 'drag' || raw === 'press' || raw === 'click' ? 1.0 : 0.0;
+}
+
 function resolveUniforms(options: FXOptions): Record<string, UniformValue> {
   const bg = resolveBgUniforms(options, '#0b0f14');
   const paper = resolveBgUniforms(
@@ -341,6 +407,7 @@ function resolveUniforms(options: FXOptions): Record<string, UniformValue> {
   );
   const shadow = resolveBgUniforms({ bgColor: options.shadowColor as string | undefined }, '#090b10');
   const persistent = optBool(options, 'persistent', false);
+  const initialTear = Math.max(0, Math.min(1, optNum(options, 'initialTear', 0)));
   return {
     uBgColor: bg.uBgColor,
     uHasBgColor: bg.uHasBgColor,
@@ -355,6 +422,8 @@ function resolveUniforms(options: FXOptions): Record<string, UniformValue> {
     uEdgeRoughness: optNum(options, 'edgeRoughness', 0.78),
     uShadowStrength: optNum(options, 'shadowStrength', 1.15),
     uDepthScale: optNum(options, 'depthScale', 0.02),
+    uInitialTear: initialTear,
+    uRequirePress: resolveTriggerPress(options),
     uFit: resolveFitValue(options.fit),
     uPosition: resolvePositionVec(options.position),
   };
@@ -369,7 +438,13 @@ function buildQuadOptions(options: FXOptions): WebGLQuadOptions {
     speed: typeof options.speed === 'number' ? options.speed : 1.0,
     quality: (options.quality as 'low' | 'medium' | 'high') ?? 'medium',
     colors: resolveEffectColors(options, ['#f2efe7', '#d8d4cb', '#090b10']),
-    uniforms: { ...resolveUniforms(options), uReset: 0 },
+    uniforms: {
+      ...resolveUniforms(options),
+      uReset: 0,
+      uRevealAll: 0,
+      uSeedPeek: 0,
+      uSuppressStamp: 0,
+    },
     textures: resolveTextures(options),
     theme: options.theme,
     lightColors: options.lightColors,
@@ -382,14 +457,18 @@ function buildQuadOptions(options: FXOptions): WebGLQuadOptions {
     overlayOpacity: options.overlayOpacity,
     interactive: options.interactive !== false,
     dynamicResolution: options.dynamicResolution ?? false,
-    offscreen: options.offscreen ?? true,
+    offscreen: options.offscreen ?? false,
     minDpr: options.minDpr,
     maxDpr: options.maxDpr,
+    pauseWhenHidden: options.pauseWhenHidden,
     feedbackMaxDim:
       typeof options.feedbackMaxDim === 'number' ? options.feedbackMaxDim : undefined,
     respectReducedMotion: options.respectReducedMotion,
   };
 }
+
+const INTERACTIVE_OVERLAY_SEL =
+  'a, button, input, textarea, select, [data-fx-reset], [data-fx-reveal]';
 
 export const fractureSurfaceRevealEffect: FXPlugin = {
   name: 'fracture-surface-reveal',
@@ -398,37 +477,164 @@ export const fractureSurfaceRevealEffect: FXPlugin = {
       ...buildQuadOptions(options),
       vertexShader: DEFAULT_VERTEX_SHADER,
     });
+    el.classList.add('fxp-gl-active');
+    const prevTouchAction = el.style.touchAction;
+    if (!prevTouchAction) {
+      el.style.touchAction = 'pan-y';
+    }
 
     let currentOptions: FXOptions = { ...options };
     let resetPending = false;
-    const onDblClick = () => {
-      if (optBool(currentOptions, 'resetOnDoubleClick', true)) resetPending = true;
+    let revealPending = false;
+    let isRevealedAll = false;
+    let seedPeekPending = Math.max(0, Math.min(1, optNum(options, 'initialTear', 0))) > 0.01;
+    let suppressStamp = false;
+    let wakeFn: (() => void) | null = null;
+
+    const syncButtons = () => {
+      const revealBtns = el.querySelectorAll<HTMLElement>('[data-fx-reveal]');
+      for (let i = 0; i < revealBtns.length; i++) {
+        revealBtns[i].setAttribute('aria-pressed', isRevealedAll ? 'true' : 'false');
+        revealBtns[i].classList.toggle('is-active', isRevealedAll);
+      }
+      el.setAttribute('data-fx-revealed', isRevealedAll ? 'true' : 'false');
     };
+
+    const triggerReset = () => {
+      isRevealedAll = false;
+      revealPending = false;
+      resetPending = true;
+      seedPeekPending = Math.max(0, Math.min(1, optNum(currentOptions, 'initialTear', 0))) > 0.01;
+      el.removeAttribute('data-fx-torn');
+      syncButtons();
+      el.dispatchEvent(new CustomEvent('fluxfx:reset', { bubbles: true }));
+      wakeFn?.();
+    };
+
+    const triggerRevealToggle = () => {
+      if (isRevealedAll) {
+        triggerReset();
+        return;
+      }
+      isRevealedAll = true;
+      resetPending = false;
+      revealPending = true;
+      el.setAttribute('data-fx-torn', 'true');
+      syncButtons();
+      el.dispatchEvent(new CustomEvent('fluxfx:reveal', { bubbles: true }));
+      wakeFn?.();
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest(INTERACTIVE_OVERLAY_SEL)) return;
+      if (optBool(currentOptions, 'resetOnDoubleClick', true)) {
+        triggerReset();
+      }
+    };
+
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t) return;
+      if (t.closest('[data-fx-reset]')) {
+        e.preventDefault();
+        triggerReset();
+        return;
+      }
+      if (t.closest('[data-fx-reveal]')) {
+        e.preventDefault();
+        triggerRevealToggle();
+      }
+    };
+
+    const updateSuppress = (target: EventTarget | null) => {
+      const node = target instanceof HTMLElement ? target : null;
+      const overUi = Boolean(node && node.closest(INTERACTIVE_OVERLAY_SEL));
+      if (overUi !== suppressStamp) {
+        suppressStamp = overUi;
+        quad.setUniform('uSuppressStamp', suppressStamp ? 1 : 0);
+      }
+    };
+
+    const onPointerOver = (e: PointerEvent) => updateSuppress(e.target);
+    const onPointerDown = (e: PointerEvent) => {
+      updateSuppress(e.target);
+      if (!suppressStamp && !el.hasAttribute('data-fx-torn')) {
+        el.setAttribute('data-fx-torn', 'true');
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      updateSuppress(e.target);
+      if (
+        !suppressStamp &&
+        resolveTriggerPress(currentOptions) < 0.5 &&
+        !el.hasAttribute('data-fx-torn')
+      ) {
+        el.setAttribute('data-fx-torn', 'true');
+      }
+    };
+    const onPointerLeave = () => {
+      if (suppressStamp) {
+        suppressStamp = false;
+        quad.setUniform('uSuppressStamp', 0);
+      }
+    };
+
     el.addEventListener('dblclick', onDblClick);
+    el.addEventListener('click', onClick);
+    el.addEventListener('pointerover', onPointerOver, { passive: true });
+    el.addEventListener('pointerdown', onPointerDown, { passive: true });
+    el.addEventListener('pointermove', onPointerMove, { passive: true });
+    el.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    syncButtons();
 
     return {
       isWebGL: true,
       update(time, delta) {
+        if (revealPending) {
+          quad.setUniform('uRevealAll', 1);
+          quad.renderOnce(time, delta);
+          quad.setUniform('uRevealAll', 0);
+          revealPending = false;
+          return;
+        }
         if (resetPending) {
           quad.setUniform('uReset', 1);
+          quad.setUniform('uSeedPeek', seedPeekPending ? 1 : 0);
           quad.renderOnce(time, delta);
           quad.setUniform('uReset', 0);
+          quad.setUniform('uSeedPeek', 0);
           resetPending = false;
+          seedPeekPending = false;
+          return;
+        }
+        if (seedPeekPending) {
+          quad.setUniform('uSeedPeek', 1);
+          quad.renderOnce(time, delta);
+          quad.setUniform('uSeedPeek', 0);
+          seedPeekPending = false;
           return;
         }
         quad.render(time, delta);
       },
       setOptions(next) {
+        const prevPeek = Math.max(0, Math.min(1, optNum(currentOptions, 'initialTear', 0)));
         currentOptions = { ...currentOptions, ...next };
+        const nextPeek = Math.max(0, Math.min(1, optNum(currentOptions, 'initialTear', 0)));
         quad.updateOptions({
           ...buildQuadOptions(currentOptions),
           vertexShader: DEFAULT_VERTEX_SHADER,
         });
+        if (nextPeek !== prevPeek && nextPeek > 0.01) {
+          seedPeekPending = true;
+          wakeFn?.();
+        }
       },
       isIdle() {
-        return quad.isIdle;
+        return !resetPending && !revealPending && !seedPeekPending && quad.isIdle;
       },
       onWake(cb) {
+        wakeFn = cb;
         quad.onWake(cb);
       },
       pause() {
@@ -438,7 +644,16 @@ export const fractureSurfaceRevealEffect: FXPlugin = {
         quad.resume();
       },
       destroy() {
+        el.classList.remove('fxp-gl-active');
+        el.removeAttribute('data-fx-torn');
+        el.removeAttribute('data-fx-revealed');
+        if (!prevTouchAction) el.style.touchAction = '';
         el.removeEventListener('dblclick', onDblClick);
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('pointerover', onPointerOver);
+        el.removeEventListener('pointerdown', onPointerDown);
+        el.removeEventListener('pointermove', onPointerMove);
+        el.removeEventListener('pointerleave', onPointerLeave);
         quad.destroy();
       },
     };

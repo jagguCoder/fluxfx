@@ -36,4 +36,13 @@ export default defineConfig([
         dts: true,
         minify: true,
     },
+    {
+        entry: { 'fluxfx-runtime': 'src/wpModular.ts' },
+        outDir: 'dist/wp-modular',
+        format: ['esm'],
+        splitting: true,
+        clean: true,
+        dts: false,
+        minify: true,
+    },
 ]);

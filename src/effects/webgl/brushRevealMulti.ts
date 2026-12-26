@@ -1,32 +1,36 @@
-import type { BrushRevealOptions, FXInstance, FXOptions, FXPlugin } from '../../core/types';
+import { WebGLQuad, type WebGLQuadOptions } from '../../core/webGLQuad';
+import { resolveBgUniforms, resolveEffectColors } from './factory';
+import type { FXInstance, FXOptions, FXPlugin, UniformValue } from '../../core/types';
 
 type RevealMode = 'dissolve' | 'blob' | 'split';
 
-const VERTEX_SHADER = `#version 300 es
-precision highp float;
-out vec2 vUv;
-void main() {
-  vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  vUv = pos;
-  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
-}
-`;
+const INTERACTIVE_OVERLAY_SEL =
+    'a, button, input, textarea, select, label, [role="button"], [data-fx-reset], [data-fx-reveal]';
 
-const TRAIL_FRAGMENT = `#version 300 es
+const BRUSH_MULTI_FEEDBACK = `#version 300 es
 precision highp float;
 
 in vec2 vUv;
 out vec4 fragColor;
 
-uniform sampler2D uPrevTrail;
+uniform sampler2D uPrevFrame;
 uniform vec2 uResolution;
-uniform vec2 uPointer;
-uniform vec2 uPrevPointer;
-uniform float uPointerActive;
-uniform float uRadius;
-uniform float uDecay;
+uniform vec2 uMouse;
+uniform vec2 uMouseVel;
+uniform float uMouseDown;
+uniform float uMouseActive;
+uniform float uTime;
 uniform float uDelta;
 uniform float uMode;
+uniform float uRadius;
+uniform float uDecay;
+uniform float uPersistent;
+uniform float uRequirePress;
+uniform float uSuppressStamp;
+uniform float uReset;
+uniform float uRevealAll;
+uniform float uAutoPeek;
+uniform float uPeekElapsed;
 
 float sdSegment(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a;
@@ -36,59 +40,112 @@ float sdSegment(vec2 p, vec2 a, vec2 b) {
 }
 
 void main() {
+  // Split wipe mode needs zero FBO simulation
+  if (uMode >= 1.5) {
+    fragColor = vec4(0.0);
+    return;
+  }
+
+  // Deterministic 1-frame reset or full-reveal handoff
+  if (uReset > 0.5) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  if (uRevealAll > 0.5) {
+    fragColor = vec4(1.0, 0.0, 0.0, 1.0);
+    return;
+  }
+
   vec2 texel = 1.0 / max(uResolution, vec2(1.0));
   float aspect = uResolution.x / max(uResolution.y, 1.0);
+  float dt = clamp(uDelta, 0.004, 0.05);
 
-  float c = texture(uPrevTrail, vUv).r;
-  float l = texture(uPrevTrail, vUv - vec2(texel.x, 0.0)).r;
-  float r = texture(uPrevTrail, vUv + vec2(texel.x, 0.0)).r;
-  float d = texture(uPrevTrail, vUv - vec2(0.0, texel.y)).r;
-  float u = texture(uPrevTrail, vUv + vec2(0.0, texel.y)).r;
+  float c = texture(uPrevFrame, vUv).r;
+  float trail = c;
 
-  float blurStrength = uMode > 0.5 ? 0.24 : 0.14;
-  float diffused = mix(c, (c * 2.0 + l + r + d + u) / 6.0, blurStrength * clamp(uDelta * 60.0, 0.2, 2.0));
+  if (uPersistent < 0.5) {
+    float l = texture(uPrevFrame, vUv - vec2(texel.x, 0.0)).r;
+    float r = texture(uPrevFrame, vUv + vec2(texel.x, 0.0)).r;
+    float d = texture(uPrevFrame, vUv - vec2(0.0, texel.y)).r;
+    float u = texture(uPrevFrame, vUv + vec2(0.0, texel.y)).r;
 
-  float trail = diffused * exp(-uDelta * uDecay);
-  if (trail < 0.004) trail = 0.0;
+    float blurStrength = uMode > 0.5 ? 0.24 : 0.14;
+    float diffused = mix(c, (c * 2.0 + l + r + d + u) / 6.0, blurStrength * clamp(dt * 60.0, 0.2, 2.0));
 
-  if (uPointerActive > 0.5) {
-    vec2 p = vec2(vUv.x * aspect, vUv.y);
-    vec2 a = vec2(uPrevPointer.x * aspect, uPrevPointer.y);
-    vec2 b = vec2(uPointer.x * aspect, uPointer.y);
+    trail = diffused * exp(-dt * max(uDecay, 0.05));
+    if (trail < 0.004) trail = 0.0;
+  }
+
+  vec2 p = vec2(vUv.x * aspect, vUv.y);
+  float rad = max(uRadius, 0.015);
+
+  bool allowPointer = uSuppressStamp < 0.5 && uMouseActive > 0.05;
+  bool pressSatisfied = uRequirePress < 0.5 || uMouseDown > 0.5;
+  float speed = length(uMouseVel);
+
+  // Continuous velocity-extrapolated brush capsule stamp + gentle stationary hover hold
+  if (allowPointer && pressSatisfied) {
+    vec2 prevM = speed > 0.0012
+      ? clamp(uMouse - clamp(uMouseVel * dt * 1.25, vec2(-0.22), vec2(0.22)), vec2(0.0), vec2(1.0))
+      : uMouse;
+    vec2 a = vec2(prevM.x * aspect, prevM.y);
+    vec2 b = vec2(uMouse.x * aspect, uMouse.y);
     float dist = sdSegment(p, a, b);
-    float rad = max(uRadius, 0.01);
+    float clickBoost = (uRequirePress < 0.5 && uMouseDown > 0.5) ? 1.22 : 1.0;
+    float stamp = 1.0 - smoothstep(rad * 0.22 * clickBoost, rad * clickBoost, dist);
+    trail = max(trail, stamp * clamp(uMouseActive, 0.0, 1.0));
+  } else if (uAutoPeek > 0.5 && uMouseActive < 0.05 && uPeekElapsed >= 0.35 && uPeekElapsed <= 2.25) {
+    // Visible-frame-relative discoverability stroke (works even on below-the-fold lazy sections)
+    float t = clamp((uPeekElapsed - 0.35) / 1.9, 0.0, 1.0);
+    float ease = t < 0.5 ? 2.0 * t * t : 1.0 - pow(-2.0 * t + 2.0, 2.0) * 0.5;
+    float sx = 0.32 + ease * 0.36;
+    float sy = 0.58 - sin(ease * 3.14159265) * 0.14;
+    float dist = length(p - vec2(sx * aspect, sy));
     float stamp = 1.0 - smoothstep(rad * 0.22, rad, dist);
     trail = max(trail, stamp);
   }
 
-  fragColor = vec4(trail, 0.0, 0.0, 1.0);
+  fragColor = vec4(clamp(trail, 0.0, 1.0), 0.0, 0.0, 1.0);
 }
 `;
 
-const DISPLAY_FRAGMENT = `#version 300 es
+const BRUSH_MULTI_DISPLAY = `#version 300 es
 precision highp float;
 
 in vec2 vUv;
 out vec4 fragColor;
 
+uniform sampler2D uFeedback;
 uniform sampler2D uTopTex;
 uniform sampler2D uBottomTex;
-uniform sampler2D uTrailTex;
+uniform vec2 uTopTexSize;
+uniform vec2 uBottomTexSize;
+uniform float uTopTexReady;
+uniform float uBottomTexReady;
+
 uniform vec2 uResolution;
-uniform vec2 uTopSize;
-uniform vec2 uBottomSize;
-uniform vec2 uParallaxOffset;
+uniform vec2 uMouse;
+uniform float uMouseActive;
+uniform float uTime;
+
+uniform vec3 uBgColor;
+uniform float uHasBgColor;
+uniform float uTransparentBg;
+uniform vec3 uColor1;
+uniform vec3 uColor2;
+
 uniform float uParallax;
 uniform float uFitMode;
+uniform vec2 uPosition;
 uniform float uMode;
 uniform float uGrain;
 uniform float uSoftness;
-uniform float uSplitPos;
+uniform float uEdgeGlow;
 uniform float uAxis;
 uniform float uInvert;
 uniform float uDivider;
 uniform vec3 uDividerColor;
-uniform float uTime;
+uniform float uSplitPos;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(234.34, 435.345));
@@ -119,7 +176,7 @@ float fbm(vec2 p) {
   return v;
 }
 
-vec2 fitUv(vec2 uv, vec2 container, vec2 media, float fitMode) {
+vec2 fitUv(vec2 uv, vec2 container, vec2 media, float fitMode, vec2 posAnchor) {
   float ca = container.x / max(container.y, 1.0);
   float ma = media.x / max(media.y, 1.0);
   vec2 scale = vec2(1.0);
@@ -130,33 +187,44 @@ vec2 fitUv(vec2 uv, vec2 container, vec2 media, float fitMode) {
     if (ca > ma) scale.x = ca / ma;
     else scale.y = ma / ca;
   }
-  return (uv - 0.5) * scale + 0.5;
+  return (uv - posAnchor) * scale + posAnchor;
 }
 
-vec4 sampleSafe(sampler2D tex, vec2 uv) {
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+vec4 sampleSafe(sampler2D tex, vec2 uv, float ready) {
+  if (ready < 0.5) return vec4(0.0);
+  // WebGLQuad uploads textures with top-left origin, so flip Y for display UV
+  vec2 flipped = vec2(uv.x, 1.0 - uv.y);
+  if (flipped.x < 0.0 || flipped.x > 1.0 || flipped.y < 0.0 || flipped.y > 1.0) {
     return vec4(0.0);
   }
-  return texture(tex, uv);
+  return texture(tex, flipped);
 }
 
 void main() {
-  vec2 uvTop = fitUv(vUv - uParallaxOffset * (uParallax * 0.4), uResolution, uTopSize, uFitMode);
-  vec2 uvBot = fitUv(vUv + uParallaxOffset * uParallax, uResolution, uBottomSize, uFitMode);
+  vec2 pOffset = (uMouse - 0.5) * 2.0 * clamp(uMouseActive, 0.0, 1.0);
+  vec2 uvTop = fitUv(vUv - pOffset * (uParallax * 0.4), uResolution, max(uTopTexSize, vec2(1.0)), uFitMode, uPosition);
+  vec2 uvBot = fitUv(vUv + pOffset * uParallax, uResolution, max(uBottomTexSize, vec2(1.0)), uFitMode, uPosition);
 
-  vec4 topCol = sampleSafe(uTopTex, uvTop);
-  vec4 botCol = sampleSafe(uBottomTex, uvBot);
+  vec4 topCol = sampleSafe(uTopTex, uvTop, uTopTexReady);
+  vec4 botCol = sampleSafe(uBottomTex, uvBot, uBottomTexReady);
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 p = vec2(vUv.x * aspect, vUv.y);
 
   float mask = 0.0;
   float dividerAlpha = 0.0;
+  float edgeMacro = 0.5;
 
   if (uMode < 0.5) {
-    float trail = texture(uTrailTex, vUv).r;
-    if (trail > 0.001) {
+    float trail = texture(uFeedback, vUv).r;
+    // Dual zero-noise early-out: skip 4-octave fbm on untouched AND fully painted interiors!
+    if (trail <= 0.002) {
+      mask = 0.0;
+    } else if (trail >= 0.96) {
+      mask = 1.0;
+    } else {
       float coarse = fbm(p * 11.0 + vec2(uTime * 0.06, -uTime * 0.04));
+      edgeMacro = coarse;
       float fine = noise(p * 42.0);
       float speckle = hash21(floor(vUv * uResolution * 0.65));
       float organic = mix(coarse, fine * 0.62 + speckle * 0.38, clamp(uGrain, 0.0, 1.0));
@@ -168,22 +236,37 @@ void main() {
       mask *= smoothstep(0.001, 0.06, trail);
     }
   } else if (uMode < 1.5) {
-    float trail = texture(uTrailTex, vUv).r;
-    if (trail > 0.001) {
-      float wobble = (fbm(p * 4.2 + vec2(uTime * 0.28, -uTime * 0.2)) - 0.5) * 0.22;
+    float trail = texture(uFeedback, vUv).r;
+    if (trail <= 0.002) {
+      mask = 0.0;
+    } else if (trail >= 0.74) {
+      mask = 1.0;
+    } else {
+      float w = fbm(p * 4.2 + vec2(uTime * 0.28, -uTime * 0.2));
+      edgeMacro = w;
+      float wobble = (w - 0.5) * 0.22;
       float field = trail + wobble * smoothstep(0.0, 0.25, trail);
       float soft = max(0.012, uSoftness * 0.14);
       mask = smoothstep(0.32 - soft, 0.32 + soft, field);
     }
   } else {
     float coord = uAxis < 0.5 ? vUv.x : (1.0 - vUv.y);
-    float soft = max(0.001, uSoftness * 0.04);
-    mask = smoothstep(uSplitPos - soft, uSplitPos + soft, coord);
+    float splitPos = clamp(uSplitPos, 0.0, 1.0);
+    float edgeFade = smoothstep(0.0, 0.03, splitPos) * smoothstep(1.0, 0.97, splitPos);
+
+    if (splitPos <= 0.001) {
+      mask = 1.0;
+    } else if (splitPos >= 0.999) {
+      mask = 0.0;
+    } else {
+      float soft = max(0.001, uSoftness * 0.04 * edgeFade);
+      mask = smoothstep(splitPos - soft, splitPos + soft, coord);
+    }
     if (uInvert > 0.5) mask = 1.0 - mask;
 
-    if (uDivider > 0.5) {
+    if (uDivider > 0.5 && edgeFade > 0.001) {
       float pxSize = uAxis < 0.5 ? (1.5 / max(uResolution.x, 1.0)) : (1.5 / max(uResolution.y, 1.0));
-      dividerAlpha = (1.0 - smoothstep(pxSize * 0.5, pxSize * 1.5, abs(coord - uSplitPos))) * 0.7;
+      dividerAlpha = (1.0 - smoothstep(pxSize * 0.5, pxSize * 1.6, abs(coord - splitPos))) * 0.82 * edgeFade;
     }
   }
 
@@ -191,14 +274,26 @@ void main() {
   vec3 botPm = botCol.rgb * botCol.a;
   vec3 outPm = mix(topPm, botPm, mask);
   float outA = mix(topCol.a, botCol.a, mask);
-  vec3 outRgb = outA > 0.0001 ? outPm / outA : vec3(0.0);
+
+  // Optional luminous boundary shimmer (default 0.0 so clean images remain 100% pure)
+  if (uEdgeGlow > 0.005 && uMode < 1.5 && mask > 0.002 && mask < 0.998) {
+    float edgeBand = 4.0 * mask * (1.0 - mask);
+    vec3 shimmer = mix(uColor1, uColor2, clamp(edgeMacro, 0.0, 1.0));
+    outPm = clamp(outPm + shimmer * edgeBand * clamp(uEdgeGlow, 0.0, 1.5) * 0.55 * outA, 0.0, 1.0);
+  }
 
   if (dividerAlpha > 0.001) {
-    outRgb = mix(outRgb, uDividerColor, dividerAlpha);
+    outPm = mix(outPm, uDividerColor, dividerAlpha);
     outA = max(outA, dividerAlpha);
   }
 
-  fragColor = vec4(outRgb, outA);
+  if (uHasBgColor > 0.5 && uTransparentBg < 0.5) {
+    fragColor = vec4(uBgColor * (1.0 - outA) + outPm, 1.0);
+    return;
+  }
+
+  // Output clean premultiplied alpha directly (zero divide-by-near-zero noise, zero double-premultiply halo)
+  fragColor = vec4(outPm, outA);
 }
 `;
 
@@ -226,6 +321,11 @@ function toMode(v: unknown): RevealMode {
     return 'dissolve';
 }
 
+function resolveTriggerPress(opts: FXOptions): number {
+    const raw = String(opts.trigger ?? 'hover').trim().toLowerCase();
+    return raw === 'drag' || raw === 'press' || raw === 'click' ? 1.0 : 0.0;
+}
+
 function parseHexRgb(hexStr: unknown): [number, number, number] {
     if (typeof hexStr !== 'string') return [1, 1, 1];
     const clean = hexStr.trim().replace(/^#/, '');
@@ -246,132 +346,78 @@ function parseHexRgb(hexStr: unknown): [number, number, number] {
     return [1, 1, 1];
 }
 
-function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        console.error('[FluxFX:brush-reveal] Shader compile error:', gl.getShaderInfoLog(shader));
-        gl.deleteShader(shader);
-        return null;
-    }
-    return shader;
+function resolvePosVec(val: unknown): [number, number] {
+    const p = String(val ?? 'center').trim().toLowerCase();
+    if (p === 'top') return [0.5, 1.0];
+    if (p === 'bottom') return [0.5, 0.0];
+    return [0.5, 0.5];
 }
 
-function linkProgram(gl: WebGL2RenderingContext, vertSrc: string, fragSrc: string): WebGLProgram | null {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
-    if (!vs || !fs) {
-        if (vs) gl.deleteShader(vs);
-        if (fs) gl.deleteShader(fs);
-        return null;
+function resolveMediaSrc(options: FXOptions, keys: string[], fallbackImg: HTMLImageElement | null): string {
+    for (let i = 0; i < keys.length; i++) {
+        const raw = options[keys[i]];
+        if (typeof raw === 'string' && raw.trim() !== '') {
+            return raw.trim();
+        }
     }
-    const prog = gl.createProgram();
-    if (!prog) {
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        return null;
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        console.error('[FluxFX:brush-reveal] Program link error:', gl.getProgramInfoLog(prog));
-        gl.deleteProgram(prog);
-        return null;
-    }
-    return prog;
+    return fallbackImg?.currentSrc || fallbackImg?.src || '';
 }
 
-interface TrailFBO {
-    fbo: WebGLFramebuffer;
-    tex: WebGLTexture;
+function buildUniforms(options: FXOptions, splitPos: number): Record<string, UniformValue> {
+    const mode = toMode(options.mode);
+    const modeNum = mode === 'blob' ? 1.0 : mode === 'split' ? 2.0 : 0.0;
+    const bg = resolveBgUniforms(options, '#000000');
+    const persistent = toBool(options.persistent, false);
+
+    return {
+        uBgColor: bg.uBgColor,
+        uHasBgColor: bg.uHasBgColor,
+        uTransparentBg: bg.uTransparentBg,
+        uMode: modeNum,
+        uRadius: Math.max(0.03, Math.min(0.65, toNum(options.radius, mode === 'blob' ? 0.24 : 0.16))),
+        uDecay: persistent ? 0.0 : Math.max(0.05, Math.min(8.0, toNum(options.heal, mode === 'blob' ? 1.8 : 1.2))),
+        uPersistent: persistent ? 1.0 : 0.0,
+        uRequirePress: resolveTriggerPress(options),
+        uGrain: Math.max(0, Math.min(1, toNum(options.grain, 0.55))),
+        uSoftness: Math.max(0.02, Math.min(1, toNum(options.softness, mode === 'blob' ? 0.18 : 0.35))),
+        // Default edgeGlow = 0.0 so clean developer images remain 100% pure unless glow is opted in
+        uEdgeGlow: Math.max(0, Math.min(1.5, toNum(options.edgeGlow, 0.0))),
+        // Default parallax = 0.0 so Base & Reveal images stay 100% pixel-locked with zero wobble
+        uParallax: Math.max(0, Math.min(0.12, toNum(options.parallax, 0.0))),
+        uFitMode: options.fit === 'contain' ? 1.0 : 0.0,
+        uPosition: resolvePosVec(options.position),
+        uAxis: options.axis === 'y' ? 1.0 : 0.0,
+        uInvert: toBool(options.invert, false) ? 1.0 : 0.0,
+        uDivider: toBool(options.divider, true) ? 1.0 : 0.0,
+        uDividerColor: parseHexRgb(options.dividerColor ?? '#ffffff'),
+        uSplitPos: Math.max(0, Math.min(1, splitPos)),
+        uAutoPeek: toBool(options.autoPeek, mode !== 'split' && !persistent) ? 1.0 : 0.0,
+    };
 }
 
-function createTrailFBO(gl: WebGL2RenderingContext, width: number, height: number): TrailFBO | null {
-    const tex = gl.createTexture();
-    const fbo = gl.createFramebuffer();
-    if (!tex || !fbo) {
-        if (tex) gl.deleteTexture(tex);
-        if (fbo) gl.deleteFramebuffer(fbo);
-        return null;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return { fbo, tex };
-}
-
-function createImageTexture(gl: WebGL2RenderingContext): WebGLTexture | null {
-    const tex = gl.createTexture();
-    if (!tex) return null;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        1,
-        1,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array([0, 0, 0, 0])
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return tex;
-}
-
+/**
+ * Unified Multi-Mode Brush Reveal (dissolve / blob / split) running 100% on the core WebGLQuad engine:
+ * - Half-res RGBA16F ping-pong FBO (75% less fill-rate + zero-wipe blitFramebuffer resize preservation)
+ * - Persistent scratch-card paint mode, hover OR click-and-drag trigger, visible-relative autoPeek
+ * - Native [data-fx-reset], [data-fx-reveal], [data-fx-hint], and [data-fx-split-handle] support
+ * - Interactive button stamp suppression (uSuppressStamp), mobile scroll safety, and 0% idle CPU sleep
+ */
 export const brushRevealMultiEffect: FXPlugin = {
     name: 'brush-reveal',
     mount(el: HTMLElement, rawOptions: FXOptions): FXInstance {
-        let mode: RevealMode = toMode(rawOptions.mode);
-        let radius = Math.max(0.03, Math.min(0.65, toNum(rawOptions.radius, mode === 'blob' ? 0.24 : 0.16)));
-        let heal = Math.max(0.05, Math.min(8, toNum(rawOptions.heal, mode === 'blob' ? 1.8 : 1.15)));
-        let grain = Math.max(0, Math.min(1, toNum(rawOptions.grain, 0.72)));
-        let softness = Math.max(0.02, Math.min(1, toNum(rawOptions.softness, mode === 'blob' ? 0.18 : 0.35)));
-        let damping = Math.max(1, Math.min(30, toNum(rawOptions.damping, 10)));
-        let parallax = Math.max(0, Math.min(0.12, toNum(rawOptions.parallax, 0.014)));
-        let fit: 'cover' | 'contain' = rawOptions.fit === 'contain' ? 'contain' : 'cover';
-        let axis: 'x' | 'y' = rawOptions.axis === 'y' ? 'y' : 'x';
-        let invert = toBool(rawOptions.invert, false);
-        let divider = toBool(rawOptions.divider, true);
-        let dividerColor = parseHexRgb(rawOptions.dividerColor ?? '#ffffff');
-        let restProgress = Math.max(0, Math.min(1, toNum(rawOptions.restProgress, 0.5)));
-        let autoPeek = toBool(rawOptions.autoPeek, mode !== 'split');
-        let scope: 'self' | 'window' = rawOptions.scope === 'window' ? 'window' : 'self';
-        const respectReducedMotion = toBool(rawOptions.respectReducedMotion, true);
-
-        const reducedMotion =
-            respectReducedMotion &&
-            typeof window !== 'undefined' &&
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-        // Discover child fallback images if topSrc/bottomSrc not explicitly passed
+        const nonSizerImgs = Array.from(el.querySelectorAll<HTMLImageElement>('img')).filter(
+            (img) =>
+                !img.classList.contains('fxp-intrinsic-sizer') &&
+                !img.classList.contains('fxp-br-fallback-reveal') &&
+                !img.classList.contains('fxp-fr-fallback-reveal')
+        );
         const topImgEl =
             el.querySelector<HTMLImageElement>('[data-fx-top]') ||
-            el.querySelectorAll<HTMLImageElement>('img')[0] ||
+            nonSizerImgs[0] ||
             null;
         const bottomImgEl =
             el.querySelector<HTMLImageElement>('[data-fx-bottom]') ||
-            el.querySelectorAll<HTMLImageElement>('img')[1] ||
+            nonSizerImgs[1] ||
             null;
 
         const savedChildOpacity = new Map<HTMLElement, string>();
@@ -383,540 +429,382 @@ export const brushRevealMultiEffect: FXPlugin = {
             img.style.opacity = '0';
         };
 
-        let topSrc =
-            (typeof rawOptions.topSrc === 'string' && rawOptions.topSrc) ||
-            topImgEl?.currentSrc ||
-            topImgEl?.src ||
-            '';
-        let bottomSrc =
-            (typeof rawOptions.bottomSrc === 'string' && rawOptions.bottomSrc) ||
-            bottomImgEl?.currentSrc ||
-            bottomImgEl?.src ||
-            '';
+        const resolveTextures = (opts: FXOptions): Record<string, string> => {
+            const topSrc = resolveMediaSrc(opts, ['topSrc', 'baseSrc', 'baseImage', 'image'], topImgEl);
+            const bottomSrc = resolveMediaSrc(opts, ['bottomSrc', 'revealSrc', 'revealImage'], bottomImgEl);
+            if (topSrc) hideChildImg(topImgEl);
+            if (bottomSrc) hideChildImg(bottomImgEl);
+            return {
+                uTopTex: topSrc,
+                uBottomTex: bottomSrc,
+            };
+        };
 
-        const prevPosition = el.style.position;
-        const computedPos = typeof window !== 'undefined' ? window.getComputedStyle(el).position : '';
-        if (computedPos === 'static') {
-            el.style.position = 'relative';
-        }
+        let currentOptions: FXOptions = { ...rawOptions };
+        let splitPos = Math.max(0, Math.min(1, toNum(currentOptions.restProgress, 0.5)));
+        let targetSplitPos = splitPos;
+        let isSplitDragging = false;
+        let cachedRect: DOMRect | null = null;
+        let resetPending = false;
+        let revealPending = false;
+        let isRevealedAll = false;
+        let suppressStamp = false;
+        let peekElapsed = 0;
+        let hasInteracted = false;
+        let wakeFn: (() => void) | null = null;
 
-        const canvas = document.createElement('canvas');
-        canvas.setAttribute('data-fx-canvas', 'brush-reveal');
-        canvas.style.position = 'absolute';
-        canvas.style.inset = '0';
-        canvas.style.width = '100%';
-        canvas.style.height = '100%';
-        canvas.style.display = 'block';
-        canvas.style.pointerEvents = 'none';
-        el.appendChild(canvas);
+        const prevTouchAction = el.style.touchAction;
+        const syncTouchAction = () => {
+            if (prevTouchAction) return;
+            const isVerticalSplitDrag =
+                toMode(currentOptions.mode) === 'split' &&
+                currentOptions.axis === 'y' &&
+                resolveTriggerPress(currentOptions) > 0.5;
+            el.style.touchAction = isVerticalSplitDrag ? 'none' : 'pan-y';
+        };
+        syncTouchAction();
 
-        const gl = canvas.getContext('webgl2', {
-            alpha: true,
-            premultipliedAlpha: false,
-            antialias: false,
-            depth: false,
-            stencil: false,
-            preserveDrawingBuffer: false,
+        const buildQuadOptions = (opts: FXOptions): WebGLQuadOptions => ({
+            fragmentShader: BRUSH_MULTI_DISPLAY,
+            feedbackShader: BRUSH_MULTI_FEEDBACK,
+            feedbackScale: 0.5,
+            feedbackMaxDim: 512,
+            feedbackFloat: true,
+            speed: toNum(opts.speed, 1.0),
+            quality: opts.quality ?? 'medium',
+            colors: resolveEffectColors(opts, ['#ff6b2b', '#ffd166', '#ffffff']),
+            theme: opts.theme ?? 'auto',
+            layer: opts.layer ?? 'background',
+            preserveBg: opts.preserveBg ?? false,
+            adaptToSurface: false,
+            interactive: opts.interactive ?? true,
+            trackScroll: false,
+            // Main-thread by default so persistent blitFramebuffer resize + 1-shot reset/reveal are 100% deterministic
+            offscreen: opts.offscreen ?? false,
+            dynamicResolution: opts.dynamicResolution ?? false,
+            maxDpr: typeof opts.maxDpr === 'number' ? opts.maxDpr : 1.75,
+            pauseWhenHidden: opts.pauseWhenHidden ?? true,
+            respectReducedMotion: opts.respectReducedMotion ?? true,
+            uniforms: {
+                ...buildUniforms(opts, splitPos),
+                uSuppressStamp: 0,
+                uReset: 0,
+                uRevealAll: 0,
+                uPeekElapsed: 0,
+            },
+            textures: resolveTextures(opts),
         });
 
-        if (!gl) {
-            console.warn('[FluxFX:brush-reveal] WebGL2 unavailable on this device.');
-            return {
-                isWebGL: false,
-                destroy() {
-                    canvas.remove();
-                    if (computedPos === 'static') el.style.position = prevPosition;
-                },
-            };
-        }
+        const quad = new WebGLQuad(el, buildQuadOptions(currentOptions));
+        el.classList.add('fxp-gl-active');
 
-        const trailProg = linkProgram(gl, VERTEX_SHADER, TRAIL_FRAGMENT);
-        const displayProg = linkProgram(gl, VERTEX_SHADER, DISPLAY_FRAGMENT);
-        const vao = gl.createVertexArray();
-        const topTex = createImageTexture(gl);
-        const bottomTex = createImageTexture(gl);
-
-        if (!trailProg || !displayProg || !vao || !topTex || !bottomTex) {
-            if (trailProg) gl.deleteProgram(trailProg);
-            if (displayProg) gl.deleteProgram(displayProg);
-            if (vao) gl.deleteVertexArray(vao);
-            if (topTex) gl.deleteTexture(topTex);
-            if (bottomTex) gl.deleteTexture(bottomTex);
-            canvas.remove();
-            if (computedPos === 'static') el.style.position = prevPosition;
-            return { isWebGL: true, destroy() {} };
-        }
-
-        // Cache uniform locations
-        const uTrail = {
-            prevTrail: gl.getUniformLocation(trailProg, 'uPrevTrail'),
-            resolution: gl.getUniformLocation(trailProg, 'uResolution'),
-            pointer: gl.getUniformLocation(trailProg, 'uPointer'),
-            prevPointer: gl.getUniformLocation(trailProg, 'uPrevPointer'),
-            pointerActive: gl.getUniformLocation(trailProg, 'uPointerActive'),
-            radius: gl.getUniformLocation(trailProg, 'uRadius'),
-            decay: gl.getUniformLocation(trailProg, 'uDecay'),
-            delta: gl.getUniformLocation(trailProg, 'uDelta'),
-            mode: gl.getUniformLocation(trailProg, 'uMode'),
+        const syncSplitHandles = () => {
+            const handles = el.querySelectorAll<HTMLElement>('[data-fx-split-handle]');
+            if (!handles.length) return;
+            const isSplit = toMode(currentOptions.mode) === 'split';
+            const isY = currentOptions.axis === 'y';
+            const pct = `${(splitPos * 100).toFixed(2)}%`;
+            const rounded = String(Math.round(splitPos * 100));
+            for (let i = 0; i < handles.length; i++) {
+                const h = handles[i];
+                h.style.display = isSplit ? '' : 'none';
+                if (isSplit) {
+                    if (isY) {
+                        h.style.top = pct;
+                        h.style.left = '50%';
+                    } else {
+                        h.style.left = pct;
+                        h.style.top = '50%';
+                    }
+                    h.setAttribute('aria-valuenow', rounded);
+                }
+            }
         };
 
-        const uDisp = {
-            topTex: gl.getUniformLocation(displayProg, 'uTopTex'),
-            bottomTex: gl.getUniformLocation(displayProg, 'uBottomTex'),
-            trailTex: gl.getUniformLocation(displayProg, 'uTrailTex'),
-            resolution: gl.getUniformLocation(displayProg, 'uResolution'),
-            topSize: gl.getUniformLocation(displayProg, 'uTopSize'),
-            bottomSize: gl.getUniformLocation(displayProg, 'uBottomSize'),
-            parallaxOffset: gl.getUniformLocation(displayProg, 'uParallaxOffset'),
-            parallax: gl.getUniformLocation(displayProg, 'uParallax'),
-            fitMode: gl.getUniformLocation(displayProg, 'uFitMode'),
-            mode: gl.getUniformLocation(displayProg, 'uMode'),
-            grain: gl.getUniformLocation(displayProg, 'uGrain'),
-            softness: gl.getUniformLocation(displayProg, 'uSoftness'),
-            splitPos: gl.getUniformLocation(displayProg, 'uSplitPos'),
-            axis: gl.getUniformLocation(displayProg, 'uAxis'),
-            invert: gl.getUniformLocation(displayProg, 'uInvert'),
-            divider: gl.getUniformLocation(displayProg, 'uDivider'),
-            dividerColor: gl.getUniformLocation(displayProg, 'uDividerColor'),
-            time: gl.getUniformLocation(displayProg, 'uTime'),
+        const syncButtons = () => {
+            const revealBtns = el.querySelectorAll<HTMLElement>('[data-fx-reveal]');
+            for (let i = 0; i < revealBtns.length; i++) {
+                revealBtns[i].setAttribute('aria-pressed', isRevealedAll ? 'true' : 'false');
+                revealBtns[i].classList.toggle('is-active', isRevealedAll);
+            }
+            el.setAttribute('data-fx-revealed', isRevealedAll ? 'true' : 'false');
         };
 
-        let fboA: TrailFBO | null = null;
-        let fboB: TrailFBO | null = null;
-        let trailWidth = 256;
-        let trailHeight = 256;
-        let canvasW = 1;
-        let canvasH = 1;
-        let topW = 1;
-        let topH = 1;
-        let botW = 1;
-        let botH = 1;
-        let topLoaded = false;
-        let botLoaded = false;
+        const markInteracted = () => {
+            if (!hasInteracted) {
+                hasInteracted = true;
+                el.setAttribute('data-fx-brushed', 'true');
+            }
+        };
 
-        let wakeFn: (() => void) | null = null;
-        let destroyed = false;
-        let paused = false;
-        let needsRedraw = true;
-
-        // Interaction & animation state
-        let pointerX = 0.5;
-        let pointerY = 0.5;
-        let prevPointerX = 0.5;
-        let prevPointerY = 0.5;
-        let hasPrevPointer = false;
-        let pointerDown = false;
-        let lastMoveMs = 0;
-        let userInteracted = false;
-
-        let trailEnergy = 0;
-        let splitPos = restProgress;
-        let targetSplitPos = restProgress;
-        let px = 0;
-        let py = 0;
-        let targetPx = 0;
-        let targetPy = 0;
-
-        // Auto-peek sweep state
-        let peekElapsed = -0.6;
-        let peekDone = reducedMotion || !autoPeek || mode === 'split';
-        const PEEK_DURATION = 1.9;
-
-        const triggerWake = () => {
-            needsRedraw = true;
+        const updateSplitFromClient = (clientX: number, clientY: number) => {
+            const rect = cachedRect || el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const raw =
+                currentOptions.axis === 'y'
+                    ? (clientY - rect.top) / rect.height
+                    : (clientX - rect.left) / rect.width;
+            targetSplitPos = Math.max(0, Math.min(1, raw));
+            markInteracted();
             wakeFn?.();
         };
 
-        const destroyFBOs = () => {
-            if (fboA) {
-                gl.deleteFramebuffer(fboA.fbo);
-                gl.deleteTexture(fboA.tex);
-                fboA = null;
+        const triggerReset = () => {
+            isRevealedAll = false;
+            revealPending = false;
+            resetPending = true;
+            hasInteracted = false;
+            peekElapsed = 0;
+            targetSplitPos = Math.max(0, Math.min(1, toNum(currentOptions.restProgress, 0.5)));
+            el.removeAttribute('data-fx-brushed');
+            syncButtons();
+            el.dispatchEvent(new CustomEvent('fluxfx:reset', { bubbles: true }));
+            wakeFn?.();
+        };
+
+        const triggerRevealToggle = () => {
+            if (isRevealedAll) {
+                triggerReset();
+                return;
             }
-            if (fboB) {
-                gl.deleteFramebuffer(fboB.fbo);
-                gl.deleteTexture(fboB.tex);
-                fboB = null;
+            isRevealedAll = true;
+            resetPending = false;
+            if (toMode(currentOptions.mode) === 'split') {
+                const inv = toBool(currentOptions.invert, false);
+                targetSplitPos = inv ? 1.0 : 0.0;
+            } else {
+                revealPending = true;
+            }
+            markInteracted();
+            syncButtons();
+            el.dispatchEvent(new CustomEvent('fluxfx:reveal', { bubbles: true }));
+            wakeFn?.();
+        };
+
+        const updateSuppress = (target: EventTarget | null) => {
+            const node = target instanceof HTMLElement ? target : null;
+            const overUi = Boolean(node && node.closest(INTERACTIVE_OVERLAY_SEL));
+            if (overUi !== suppressStamp) {
+                suppressStamp = overUi;
+                quad.setUniform('uSuppressStamp', suppressStamp ? 1 : 0);
             }
         };
 
-        const clearFBOs = () => {
-            for (const f of [fboA, fboB]) {
-                if (!f) continue;
-                gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
-                gl.viewport(0, 0, trailWidth, trailHeight);
-                gl.clearColor(0, 0, 0, 1);
-                gl.clear(gl.COLOR_BUFFER_BIT);
+        const onDblClick = (e: MouseEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (t?.closest(INTERACTIVE_OVERLAY_SEL)) return;
+            if (toBool(currentOptions.resetOnDoubleClick, true)) {
+                triggerReset();
             }
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         };
 
-        const syncSize = () => {
-            if (destroyed) return;
-            const rect = el.getBoundingClientRect();
-            const dprCap = rawOptions.quality === 'low' ? 1 : rawOptions.quality === 'high' ? 2 : 1.5;
-            const dpr = Math.min(window.devicePixelRatio || 1, toNum(rawOptions.maxDpr, dprCap));
-            const nextW = Math.max(1, Math.round(rect.width * dpr));
-            const nextH = Math.max(1, Math.round(rect.height * dpr));
-            if (nextW === canvasW && nextH === canvasH && fboA && fboB) return;
-
-            canvasW = nextW;
-            canvasH = nextH;
-            canvas.width = canvasW;
-            canvas.height = canvasH;
-
-            const scale = Math.min(1, 512 / Math.max(canvasW, canvasH));
-            trailWidth = Math.max(64, Math.round(canvasW * scale));
-            trailHeight = Math.max(64, Math.round(canvasH * scale));
-            destroyFBOs();
-            fboA = createTrailFBO(gl, trailWidth, trailHeight);
-            fboB = createTrailFBO(gl, trailWidth, trailHeight);
-            trailEnergy = 0;
-            triggerWake();
+        const onClick = (e: MouseEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (!t) return;
+            if (t.closest('[data-fx-reset]')) {
+                e.preventDefault();
+                triggerReset();
+                return;
+            }
+            if (t.closest('[data-fx-reveal]')) {
+                e.preventDefault();
+                triggerRevealToggle();
+            }
         };
 
-        const uploadImage = (src: string, targetTex: WebGLTexture, isTop: boolean) => {
-            if (!src) return;
-            const img = new Image();
-            if (!src.startsWith('data:') && !src.startsWith('blob:')) {
-                img.crossOrigin = 'anonymous';
+        const onPointerOver = (e: PointerEvent) => updateSuppress(e.target);
+
+        const onPointerDown = (e: PointerEvent) => {
+            updateSuppress(e.target);
+            if (suppressStamp) return;
+            if (toMode(currentOptions.mode) === 'split') {
+                cachedRect = el.getBoundingClientRect();
+                isSplitDragging = true;
+                updateSplitFromClient(e.clientX, e.clientY);
+                return;
             }
-            img.decoding = 'async';
-            img.onload = () => {
-                if (destroyed) return;
-                gl.bindTexture(gl.TEXTURE_2D, targetTex);
-                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-                gl.bindTexture(gl.TEXTURE_2D, null);
-                if (isTop) {
-                    topW = img.naturalWidth || 1;
-                    topH = img.naturalHeight || 1;
-                    topLoaded = true;
-                    hideChildImg(topImgEl);
-                } else {
-                    botW = img.naturalWidth || 1;
-                    botH = img.naturalHeight || 1;
-                    botLoaded = true;
-                    hideChildImg(bottomImgEl);
-                }
-                if (topLoaded && botLoaded) {
-                    (rawOptions as BrushRevealOptions).onReady?.();
-                }
-                triggerWake();
-            };
-            img.onerror = () => {
-                console.warn(`[FluxFX:brush-reveal] Failed to load ${isTop ? 'topSrc' : 'bottomSrc'}: ${src}`);
-            };
-            img.src = src;
+            markInteracted();
+            wakeFn?.();
         };
 
         const onPointerMove = (e: PointerEvent) => {
-            if (destroyed || paused) return;
-            const rect = el.getBoundingClientRect();
-            if (rect.width <= 0 || rect.height <= 0) return;
-
-            const nx = (e.clientX - rect.left) / rect.width;
-            const ny = 1.0 - (e.clientY - rect.top) / rect.height;
-
-            if (scope === 'self' && (nx < 0 || nx > 1 || ny < 0 || ny > 1)) {
+            updateSuppress(e.target);
+            if (suppressStamp && !isSplitDragging) return;
+            if (toMode(currentOptions.mode) === 'split') {
+                const reqPress = resolveTriggerPress(currentOptions) > 0.5;
+                if (reqPress && !isSplitDragging) return;
+                updateSplitFromClient(e.clientX, e.clientY);
                 return;
             }
-
-            const cx = Math.max(0, Math.min(1, nx));
-            const cy = Math.max(0, Math.min(1, ny));
-
-            if (!hasPrevPointer) {
-                prevPointerX = cx;
-                prevPointerY = cy;
-                hasPrevPointer = true;
-            } else {
-                prevPointerX = pointerX;
-                prevPointerY = pointerY;
+            if (resolveTriggerPress(currentOptions) < 0.5) {
+                markInteracted();
             }
-
-            pointerX = cx;
-            pointerY = cy;
-            lastMoveMs = performance.now();
-            userInteracted = true;
-            peekDone = true;
-
-            targetPx = (cx - 0.5) * 2.0;
-            targetPy = (cy - 0.5) * 2.0;
-
-            if (mode === 'split') {
-                targetSplitPos = axis === 'x' ? cx : 1.0 - cy;
-            } else {
-                trailEnergy = 1.0;
-            }
-
-            triggerWake();
-        };
-
-        const onPointerDown = (e: PointerEvent) => {
-            pointerDown = true;
-            hasPrevPointer = false;
-            onPointerMove(e);
         };
 
         const onPointerUp = () => {
-            pointerDown = false;
+            isSplitDragging = false;
+            cachedRect = null;
         };
 
         const onPointerLeave = () => {
-            hasPrevPointer = false;
-            pointerDown = false;
-            targetPx = 0;
-            targetPy = 0;
-            if (mode === 'split' && toBool(rawOptions.returnOnLeave, false)) {
-                targetSplitPos = restProgress;
+            isSplitDragging = false;
+            cachedRect = null;
+            if (suppressStamp) {
+                suppressStamp = false;
+                quad.setUniform('uSuppressStamp', 0);
             }
-            triggerWake();
         };
 
-        const pointerTarget: EventTarget = scope === 'window' ? window : el;
-        pointerTarget.addEventListener('pointermove', onPointerMove as EventListener, { passive: true });
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (toMode(currentOptions.mode) !== 'split') return;
+            const isY = currentOptions.axis === 'y';
+            let handled = false;
+            if ((!isY && e.key === 'ArrowLeft') || (isY && e.key === 'ArrowUp')) {
+                targetSplitPos = Math.max(0, targetSplitPos - 0.05);
+                handled = true;
+            } else if ((!isY && e.key === 'ArrowRight') || (isY && e.key === 'ArrowDown')) {
+                targetSplitPos = Math.min(1, targetSplitPos + 0.05);
+                handled = true;
+            } else if (e.key === 'Home') {
+                targetSplitPos = 0;
+                handled = true;
+            } else if (e.key === 'End') {
+                targetSplitPos = 1;
+                handled = true;
+            }
+            if (handled) {
+                e.preventDefault();
+                markInteracted();
+                wakeFn?.();
+            }
+        };
+
+        el.addEventListener('dblclick', onDblClick);
+        el.addEventListener('click', onClick);
+        el.addEventListener('pointerover', onPointerOver, { passive: true });
         el.addEventListener('pointerdown', onPointerDown, { passive: true });
+        el.addEventListener('pointermove', onPointerMove, { passive: true });
         window.addEventListener('pointerup', onPointerUp, { passive: true });
+        window.addEventListener('pointercancel', onPointerUp, { passive: true });
         el.addEventListener('pointerleave', onPointerLeave, { passive: true });
-
-        let ro: ResizeObserver | null = null;
-        if (typeof ResizeObserver !== 'undefined') {
-            ro = new ResizeObserver(() => syncSize());
-            ro.observe(el);
-        } else {
-            window.addEventListener('resize', syncSize, { passive: true });
-        }
-
-        syncSize();
-        uploadImage(topSrc, topTex, true);
-        uploadImage(bottomSrc, bottomTex, false);
-
-        const isPeekingNow = () => !peekDone && !userInteracted && autoPeek && mode !== 'split' && !reducedMotion;
-
-        const isStampingNow = (nowMs: number) =>
-            mode !== 'split' && (pointerDown || (lastMoveMs > 0 && nowMs - lastMoveMs < 110));
-
-        const renderFrame = (timeSec: number, dt: number) => {
-            if (destroyed || paused || !fboA || !fboB) return;
-            const safeDt = Math.max(0.001, Math.min(0.05, dt));
-            const nowMs = performance.now();
-
-            // 1. Auto-peek sweep on initial load
-            let activeStamp = false;
-            if (isPeekingNow() && topLoaded && botLoaded) {
-                peekElapsed += safeDt;
-                if (peekElapsed >= 0 && peekElapsed <= PEEK_DURATION) {
-                    const t = peekElapsed / PEEK_DURATION;
-                    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-                    const sx = 0.34 + ease * 0.32;
-                    const sy = 0.58 - Math.sin(ease * Math.PI) * 0.14;
-                    if (!hasPrevPointer) {
-                        prevPointerX = sx;
-                        prevPointerY = sy;
-                        hasPrevPointer = true;
-                    } else {
-                        prevPointerX = pointerX;
-                        prevPointerY = pointerY;
-                    }
-                    pointerX = sx;
-                    pointerY = sy;
-                    activeStamp = true;
-                    trailEnergy = 1.0;
-                } else if (peekElapsed > PEEK_DURATION) {
-                    peekDone = true;
-                    hasPrevPointer = false;
-                }
-            } else if (isStampingNow(nowMs)) {
-                activeStamp = true;
-                trailEnergy = 1.0;
-            }
-
-            // 2. Smooth damping for parallax & split
-            const dampAlpha = 1.0 - Math.exp(-damping * safeDt);
-            px += (targetPx - px) * dampAlpha;
-            py += (targetPy - py) * dampAlpha;
-            if (Math.abs(targetPx - px) < 0.0005) px = targetPx;
-            if (Math.abs(targetPy - py) < 0.0005) py = targetPy;
-
-            if (mode === 'split') {
-                splitPos += (targetSplitPos - splitPos) * dampAlpha;
-                if (Math.abs(targetSplitPos - splitPos) < 0.0005) splitPos = targetSplitPos;
-            }
-
-            // 3. Ping-pong trail pass (dissolve & blob modes)
-            const modeNum = mode === 'blob' ? 1.0 : mode === 'split' ? 2.0 : 0.0;
-
-            if (mode !== 'split' && (activeStamp || trailEnergy > 0)) {
-                gl.bindVertexArray(vao);
-                gl.useProgram(trailProg);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, fboB.fbo);
-                gl.viewport(0, 0, trailWidth, trailHeight);
-
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D, fboA.tex);
-                gl.uniform1i(uTrail.prevTrail, 0);
-                gl.uniform2f(uTrail.resolution, trailWidth, trailHeight);
-                gl.uniform2f(uTrail.pointer, pointerX, pointerY);
-                gl.uniform2f(uTrail.prevPointer, prevPointerX, prevPointerY);
-                gl.uniform1f(uTrail.pointerActive, activeStamp ? 1.0 : 0.0);
-                gl.uniform1f(uTrail.radius, radius);
-                gl.uniform1f(uTrail.decay, heal);
-                gl.uniform1f(uTrail.delta, safeDt);
-                gl.uniform1f(uTrail.mode, modeNum);
-
-                gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-                // Advance segment start so resting pointer doesn't re-streak
-                prevPointerX = pointerX;
-                prevPointerY = pointerY;
-
-                // Swap ping-pong FBOs
-                const tmp = fboA;
-                fboA = fboB;
-                fboB = tmp;
-
-                if (!activeStamp) {
-                    trailEnergy *= Math.exp(-safeDt * heal);
-                    if (trailEnergy < 0.004) {
-                        trailEnergy = 0;
-                        clearFBOs();
-                    }
-                }
-            }
-
-            // 4. Final composite pass to canvas
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.viewport(0, 0, canvasW, canvasH);
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-
-            gl.bindVertexArray(vao);
-            gl.useProgram(displayProg);
-
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, topTex);
-            gl.uniform1i(uDisp.topTex, 0);
-
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, bottomTex);
-            gl.uniform1i(uDisp.bottomTex, 1);
-
-            gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D, fboA.tex);
-            gl.uniform1i(uDisp.trailTex, 2);
-
-            gl.uniform2f(uDisp.resolution, canvasW, canvasH);
-            gl.uniform2f(uDisp.topSize, topW, topH);
-            gl.uniform2f(uDisp.bottomSize, botW, botH);
-            gl.uniform2f(uDisp.parallaxOffset, px, py);
-            gl.uniform1f(uDisp.parallax, reducedMotion ? 0 : parallax);
-            gl.uniform1f(uDisp.fitMode, fit === 'contain' ? 1.0 : 0.0);
-            gl.uniform1f(uDisp.mode, modeNum);
-            gl.uniform1f(uDisp.grain, grain);
-            gl.uniform1f(uDisp.softness, softness);
-            gl.uniform1f(uDisp.splitPos, splitPos);
-            gl.uniform1f(uDisp.axis, axis === 'y' ? 1.0 : 0.0);
-            gl.uniform1f(uDisp.invert, invert ? 1.0 : 0.0);
-            gl.uniform1f(uDisp.divider, divider ? 1.0 : 0.0);
-            gl.uniform3f(uDisp.dividerColor, dividerColor[0], dividerColor[1], dividerColor[2]);
-            gl.uniform1f(uDisp.time, timeSec);
-
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
-            gl.bindVertexArray(null);
-
-            needsRedraw = false;
-        };
+        el.addEventListener('keydown', onKeyDown);
+        syncButtons();
+        syncSplitHandles();
 
         return {
             isWebGL: true,
-            update(timeSec, deltaSec) {
-                renderFrame(timeSec, deltaSec);
+            update(timeSec: number, deltaSec: number) {
+                const mode = toMode(currentOptions.mode);
+
+                if (mode === 'split') {
+                    const dt = Math.min(Math.max(deltaSec, 0.001), 0.05);
+                    const lerpAlpha = 1 - Math.exp(-dt * 18);
+                    splitPos += (targetSplitPos - splitPos) * lerpAlpha;
+                    if (Math.abs(targetSplitPos - splitPos) < 0.0004) {
+                        splitPos = targetSplitPos;
+                    }
+                    quad.setUniform('uSplitPos', splitPos);
+                    syncSplitHandles();
+                    resetPending = false;
+                    revealPending = false;
+                    quad.render(timeSec, deltaSec);
+                    return;
+                }
+
+                if (revealPending) {
+                    quad.setUniform('uRevealAll', 1);
+                    quad.renderOnce(timeSec, deltaSec);
+                    quad.setUniform('uRevealAll', 0);
+                    revealPending = false;
+                    return;
+                }
+
+                if (resetPending) {
+                    quad.setUniform('uReset', 1);
+                    quad.renderOnce(timeSec, deltaSec);
+                    quad.setUniform('uReset', 0);
+                    resetPending = false;
+                    return;
+                }
+
+                // Track visible-frame-relative elapsed time so below-the-fold autoPeek plays cleanly on scroll-in
+                const autoPeekOn = toBool(
+                    currentOptions.autoPeek,
+                    !toBool(currentOptions.persistent, false)
+                );
+                if (autoPeekOn && !hasInteracted && peekElapsed <= 2.6) {
+                    peekElapsed += Math.min(Math.max(deltaSec, 0.004), 0.05);
+                    quad.setUniform('uPeekElapsed', peekElapsed);
+                }
+
+                quad.render(timeSec, deltaSec);
             },
             setOptions(next: FXOptions) {
-                const nextMode = toMode(next.mode ?? mode);
-                if (nextMode !== mode) {
-                    mode = nextMode;
-                    clearFBOs();
-                    trailEnergy = 0;
-                    if (mode === 'split') {
-                        targetSplitPos = restProgress;
-                    }
+                const prevMode = toMode(currentOptions.mode);
+                const prevRest = toNum(currentOptions.restProgress, 0.5);
+                currentOptions = { ...currentOptions, ...next };
+                const nextMode = toMode(currentOptions.mode);
+                const nextRest = Math.max(0, Math.min(1, toNum(currentOptions.restProgress, 0.5)));
+
+                if (nextMode === 'split' && (prevMode !== 'split' || nextRest !== prevRest)) {
+                    targetSplitPos = nextRest;
                 }
-                if (next.radius !== undefined) radius = Math.max(0.03, Math.min(0.65, toNum(next.radius, radius)));
-                if (next.heal !== undefined) heal = Math.max(0.05, Math.min(8, toNum(next.heal, heal)));
-                if (next.grain !== undefined) grain = Math.max(0, Math.min(1, toNum(next.grain, grain)));
-                if (next.softness !== undefined) softness = Math.max(0.02, Math.min(1, toNum(next.softness, softness)));
-                if (next.damping !== undefined) damping = Math.max(1, Math.min(30, toNum(next.damping, damping)));
-                if (next.parallax !== undefined) parallax = Math.max(0, Math.min(0.12, toNum(next.parallax, parallax)));
-                if (next.fit !== undefined) fit = next.fit === 'contain' ? 'contain' : 'cover';
-                if (next.axis !== undefined) axis = next.axis === 'y' ? 'y' : 'x';
-                if (next.invert !== undefined) invert = toBool(next.invert, invert);
-                if (next.divider !== undefined) divider = toBool(next.divider, divider);
-                if (next.dividerColor !== undefined) dividerColor = parseHexRgb(next.dividerColor);
-                if (next.restProgress !== undefined) {
-                    restProgress = Math.max(0, Math.min(1, toNum(next.restProgress, restProgress)));
-                    if (!userInteracted) targetSplitPos = restProgress;
-                }
-                if (next.autoPeek !== undefined) autoPeek = toBool(next.autoPeek, autoPeek);
-                if (typeof next.topSrc === 'string' && next.topSrc && next.topSrc !== topSrc) {
-                    topSrc = next.topSrc;
-                    uploadImage(topSrc, topTex, true);
-                }
-                if (typeof next.bottomSrc === 'string' && next.bottomSrc && next.bottomSrc !== bottomSrc) {
-                    bottomSrc = next.bottomSrc;
-                    uploadImage(bottomSrc, bottomTex, false);
-                }
-                triggerWake();
-            },
-            resize() {
-                syncSize();
+
+                syncTouchAction();
+                syncSplitHandles();
+                quad.updateOptions({
+                    speed: toNum(currentOptions.speed, 1.0),
+                    quality: currentOptions.quality ?? 'medium',
+                    colors: resolveEffectColors(currentOptions, ['#ff6b2b', '#ffd166', '#ffffff']),
+                    theme: currentOptions.theme ?? 'auto',
+                    interactive: currentOptions.interactive ?? true,
+                    maxDpr: typeof currentOptions.maxDpr === 'number' ? currentOptions.maxDpr : 1.75,
+                    uniforms: buildUniforms(currentOptions, splitPos),
+                    textures: resolveTextures(currentOptions),
+                });
+                wakeFn?.();
             },
             pause() {
-                paused = true;
+                quad.pause();
             },
             resume() {
-                paused = false;
-                triggerWake();
+                quad.resume();
             },
             isIdle() {
-                if (paused) return true;
-                const nowMs = performance.now();
-                const parallaxSettled = Math.abs(targetPx - px) < 0.0005 && Math.abs(targetPy - py) < 0.0005;
-                const splitSettled = mode !== 'split' || Math.abs(targetSplitPos - splitPos) < 0.0005;
-                return (
-                    !needsRedraw &&
-                    !isPeekingNow() &&
-                    !isStampingNow(nowMs) &&
-                    trailEnergy === 0 &&
-                    parallaxSettled &&
-                    splitSettled
+                if (resetPending || revealPending || isSplitDragging) return false;
+                if (toMode(currentOptions.mode) === 'split') {
+                    return Math.abs(targetSplitPos - splitPos) < 0.0005 && quad.isIdle;
+                }
+                const autoPeekOn = toBool(
+                    currentOptions.autoPeek,
+                    !toBool(currentOptions.persistent, false)
                 );
+                if (autoPeekOn && !hasInteracted && peekElapsed < 2.4) return false;
+                return quad.isIdle;
             },
             onWake(wake) {
                 wakeFn = wake;
+                quad.onWake(wake);
             },
             destroy() {
-                destroyed = true;
-                pointerTarget.removeEventListener('pointermove', onPointerMove as EventListener);
+                el.removeEventListener('dblclick', onDblClick);
+                el.removeEventListener('click', onClick);
+                el.removeEventListener('pointerover', onPointerOver);
                 el.removeEventListener('pointerdown', onPointerDown);
+                el.removeEventListener('pointermove', onPointerMove);
                 window.removeEventListener('pointerup', onPointerUp);
+                window.removeEventListener('pointercancel', onPointerUp);
                 el.removeEventListener('pointerleave', onPointerLeave);
-                ro?.disconnect();
-                window.removeEventListener('resize', syncSize);
-                destroyFBOs();
-                gl.deleteTexture(topTex);
-                gl.deleteTexture(bottomTex);
-                gl.deleteProgram(trailProg);
-                gl.deleteProgram(displayProg);
-                gl.deleteVertexArray(vao);
-                canvas.remove();
+                el.removeEventListener('keydown', onKeyDown);
+                el.style.touchAction = prevTouchAction;
+                el.classList.remove('fxp-gl-active');
+                el.removeAttribute('data-fx-brushed');
+                el.removeAttribute('data-fx-revealed');
+                quad.destroy();
                 savedChildOpacity.forEach((orig, img) => {
                     img.style.opacity = orig;
                 });
                 savedChildOpacity.clear();
-                if (computedPos === 'static') {
-                    el.style.position = prevPosition;
-                }
             },
         };
     },
