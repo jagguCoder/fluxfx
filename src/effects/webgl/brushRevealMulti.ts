@@ -1,3 +1,4 @@
+import { discoverElementTextureHints } from '../../core/lcp';
 import { WebGLQuad, type WebGLQuadOptions } from '../../core/webGLQuad';
 import { resolveBgUniforms, resolveEffectColors } from './factory';
 import type { FXInstance, FXOptions, FXPlugin, UniformValue } from '../../core/types';
@@ -405,6 +406,7 @@ function buildUniforms(options: FXOptions, splitPos: number): Record<string, Uni
 export const brushRevealMultiEffect: FXPlugin = {
     name: 'brush-reveal',
     mount(el: HTMLElement, rawOptions: FXOptions): FXInstance {
+        const domHints = discoverElementTextureHints(el);
         const nonSizerImgs = Array.from(el.querySelectorAll<HTMLImageElement>('img')).filter(
             (img) =>
                 !img.classList.contains('fxp-intrinsic-sizer') &&
@@ -412,28 +414,33 @@ export const brushRevealMultiEffect: FXPlugin = {
                 !img.classList.contains('fxp-fr-fallback-reveal')
         );
         const topImgEl =
-            el.querySelector<HTMLImageElement>('[data-fx-top]') ||
+            el.querySelector<HTMLImageElement>('[data-fx-top], [data-fx-lcp-fallback], [data-fx-poster], [data-fx-base]') ||
             nonSizerImgs[0] ||
             null;
         const bottomImgEl =
-            el.querySelector<HTMLImageElement>('[data-fx-bottom]') ||
-            nonSizerImgs[1] ||
-            null;
+            el.querySelector<HTMLImageElement>('[data-fx-bottom], [data-fx-reveal]') ||
+            (nonSizerImgs.length > 1 && nonSizerImgs[1] !== topImgEl ? nonSizerImgs[1] : null);
 
+        // Keep topImgEl 100% VISIBLE until WebGLQuad reports uTopTexReady + first GPU frame rendered;
+        // only hide the underlying bottomImgEl so it doesn't visually stack over the initial LCP image.
         const savedChildOpacity = new Map<HTMLElement, string>();
-        const hideChildImg = (img: HTMLImageElement | null) => {
+        const hideBottomImg = (img: HTMLImageElement | null) => {
             if (!img) return;
             if (!savedChildOpacity.has(img)) {
                 savedChildOpacity.set(img, img.style.opacity);
             }
             img.style.opacity = '0';
+            img.style.pointerEvents = 'none';
         };
 
         const resolveTextures = (opts: FXOptions): Record<string, string> => {
-            const topSrc = resolveMediaSrc(opts, ['topSrc', 'baseSrc', 'baseImage', 'image'], topImgEl);
-            const bottomSrc = resolveMediaSrc(opts, ['bottomSrc', 'revealSrc', 'revealImage'], bottomImgEl);
-            if (topSrc) hideChildImg(topImgEl);
-            if (bottomSrc) hideChildImg(bottomImgEl);
+            const topSrc =
+                resolveMediaSrc(opts, ['topSrc', 'baseSrc', 'baseImage', 'image'], topImgEl) ||
+                domHints.primarySrc;
+            const bottomSrc =
+                resolveMediaSrc(opts, ['bottomSrc', 'revealSrc', 'revealImage'], bottomImgEl) ||
+                domHints.revealSrc;
+            if (bottomSrc) hideBottomImg(bottomImgEl);
             return {
                 uTopTex: topSrc,
                 uBottomTex: bottomSrc,
@@ -470,6 +477,10 @@ export const brushRevealMultiEffect: FXPlugin = {
             feedbackScale: 0.5,
             feedbackMaxDim: 512,
             feedbackFloat: true,
+            deferGpu: opts.eager ? false : (opts.defer !== false),
+            progressive: opts.progressive ?? true,
+            readyTexture: 'uTopTex',
+            fallbackElements: topImgEl ? [topImgEl] : domHints.fallbackImgs,
             speed: toNum(opts.speed, 1.0),
             quality: opts.quality ?? 'medium',
             colors: resolveEffectColors(opts, ['#ff6b2b', '#ffd166', '#ffffff']),
@@ -803,6 +814,7 @@ export const brushRevealMultiEffect: FXPlugin = {
                 quad.destroy();
                 savedChildOpacity.forEach((orig, img) => {
                     img.style.opacity = orig;
+                    img.style.pointerEvents = '';
                 });
                 savedChildOpacity.clear();
             },

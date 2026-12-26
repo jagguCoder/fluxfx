@@ -1,3 +1,4 @@
+import { discoverElementTextureHints } from '../../core/lcp';
 import { createWebGLEffect, resolveBgUniforms } from './factory';
 import type { FXOptions, FXPlugin } from '../../core/types';
 import { brushRevealMultiEffect } from './brushRevealMulti';
@@ -290,10 +291,11 @@ const brushRevealImageEffect = createWebGLEffect({
     feedbackShader: BRUSH_REVEAL_FEEDBACK_FRAGMENT,
     feedbackFloat: true,
     defaultColors: ['#ff6b2b', '#ffd166', '#ffffff'],
-    resolveTextures(options: FXOptions) {
+    resolveTextures(options: FXOptions, el?: HTMLElement) {
+        const hints = el ? discoverElementTextureHints(el) : null;
         return {
-            uBaseTex: resolveImageUrl(options.baseImage ?? options.image),
-            uRevealTex: resolveImageUrl(options.revealImage),
+            uBaseTex: resolveImageUrl(options.baseImage ?? options.image) || (hints?.primarySrc ?? ''),
+            uRevealTex: resolveImageUrl(options.revealImage) || (hints?.revealSrc ?? ''),
         };
     },
     resolveUniforms(options: FXOptions) {

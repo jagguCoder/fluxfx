@@ -366,12 +366,13 @@ export const pendulumWipeEffect: FXPlugin = {
         }
 
         // Resolve layers:
-        // 1) Explicit custom slots ([data-flux-base]/[data-flux-before] + [data-flux-reveal]/[data-flux-after])
-        // 2) Auto-detected direct custom child elements (e.g. Bricks nestable Divs / Gutenberg InnerBlocks / plain HTML divs)
-        //    when no <template data-flux-pair> and no opts.slides are provided!
-        // 3) Managed double-buffer slots populated from slides ring / templates
-        let customBase = el.querySelector<HTMLElement>(':scope > [data-flux-base], :scope > [data-flux-before]');
-        let customReveal = el.querySelector<HTMLElement>(':scope > [data-flux-reveal], :scope > [data-flux-after]');
+        // 1) Explicit custom slots ([data-flux-base]/[data-flux-before]/[data-flux-slot-a] + [data-flux-reveal]/[data-flux-after])
+        // 2) Hybrid SSR slotA adoption: an existing unclipped [data-flux-base] rendered in initial SSR HTML
+        //    alongside <template data-flux-pair> / opts.slides (instant LCP at clock 0 with zero duplicate slotA!)
+        // 3) Auto-detected direct custom child elements (e.g. Bricks nestable Divs / Gutenberg InnerBlocks)
+        // 4) Managed double-buffer slots populated from slides ring / templates
+        let customBase = el.querySelector<HTMLElement>(':scope > [data-flux-base], :scope > [data-flux-before], :scope > [data-flux-slot-a]');
+        let customReveal = el.querySelector<HTMLElement>(':scope > [data-flux-reveal], :scope > [data-flux-after], :scope > [data-flux-slot-b]');
         const customBadge = el.querySelector<HTMLElement>(':scope > [data-flux-badge], :scope > [slot="badge"]');
 
         const hasDomTemplates = Boolean(el.querySelector('template[data-pair], template[data-flux-pair], [data-flux-pair]'));
@@ -405,6 +406,7 @@ export const pendulumWipeEffect: FXPlugin = {
         }
 
         const isCustomLayers = Boolean(customBase && customReveal);
+        const isHybridSsrBase = Boolean(customBase && !customReveal);
         let baseLayer: HTMLElement;
         let revealLayer: HTMLElement;
         let managedBase: HTMLElement | null = null;
@@ -414,6 +416,9 @@ export const pendulumWipeEffect: FXPlugin = {
         let origRevealClass = '';
         let origBaseClip = '';
         let origRevealClip = '';
+        let origBaseBg = '';
+        let origBaseColor = '';
+        let origBaseHtml: Node[] | null = null;
 
         if (isCustomLayers && customBase && customReveal) {
             baseLayer = customBase;
@@ -424,6 +429,21 @@ export const pendulumWipeEffect: FXPlugin = {
             origRevealClip = revealLayer.style.clipPath;
             baseLayer.classList.add('flux-pendulum-layer', 'flux-pendulum-base');
             revealLayer.classList.add('flux-pendulum-layer', 'flux-pendulum-reveal');
+        } else if (isHybridSsrBase && customBase) {
+            // Adopt SSR-rendered slotA in-place so the initial heading/LCP node is NEVER hidden or recreated
+            baseLayer = customBase;
+            origBaseClass = baseLayer.className;
+            origBaseClip = baseLayer.style.clipPath;
+            origBaseBg = baseLayer.style.background;
+            origBaseColor = baseLayer.style.color;
+            origBaseHtml = Array.from(baseLayer.childNodes).map((n) => n.cloneNode(true));
+            baseLayer.classList.add('flux-pendulum-layer', 'flux-pendulum-base');
+
+            managedReveal = document.createElement('div');
+            managedReveal.dataset.fluxManaged = 'reveal';
+            managedReveal.className = 'flux-pendulum-layer flux-pendulum-reveal';
+            el.appendChild(managedReveal);
+            revealLayer = managedReveal;
         } else {
             managedBase = document.createElement('div');
             managedBase.dataset.fluxManaged = 'base';
@@ -717,7 +737,7 @@ export const pendulumWipeEffect: FXPlugin = {
             }
         }
 
-        function syncRingFromOptions(): void {
+        function syncRingFromOptions(preserveInitialSsrBase = false): void {
             if (isCustomLayers) return;
 
             let resolvedSlides = opts.slides;
@@ -737,7 +757,18 @@ export const pendulumWipeEffect: FXPlugin = {
             }
 
             if (ring.current) {
-                renderSlot(baseLayer, 'base', ring.current.slide);
+                if (!(preserveInitialSsrBase && isHybridSsrBase)) {
+                    renderSlot(baseLayer, 'base', ring.current.slide);
+                } else {
+                    // Keep the already-painted SSR slotA DOM node untouched on initial hydration;
+                    // only apply background/color if SSR didn't specify inline colors.
+                    if (ring.current.slide.qBg !== undefined && !baseLayer.style.background) {
+                        baseLayer.style.background = ring.current.slide.qBg;
+                    }
+                    if (ring.current.slide.qColor !== undefined && !baseLayer.style.color) {
+                        baseLayer.style.color = ring.current.slide.qColor;
+                    }
+                }
                 renderSlot(revealLayer, 'reveal', ring.current.slide);
             }
             syncExternalControls();
@@ -1258,10 +1289,21 @@ export const pendulumWipeEffect: FXPlugin = {
         badgeEl.addEventListener('lostpointercapture', endDrag);
         badgeEl.addEventListener('keydown', onBadgeKeyDown);
 
-        // Initial setup
+        // Progressive overlay reveal for physics chrome (rope SVG + hanging badge) so SSR slotA never shifts/flashes
+        const progressiveOverlay = opts.progressive !== false && !isReducedMotion;
+        if (progressiveOverlay) {
+            svg.style.opacity = '0';
+            svg.style.transition = 'opacity 180ms ease';
+            if (managedBadge) {
+                managedBadge.style.opacity = '0';
+                managedBadge.style.transition = 'opacity 180ms ease';
+            }
+        }
+
+        // Initial setup (preserve SSR slotA untouched on initial mount for zero-CLS LCP)
         measure();
         applyBadgeConfig();
-        syncRingFromOptions();
+        syncRingFromOptions(true);
 
         // Start cleanly at configured startSide ('left' default, 'center' for 50/50 Before/After, or 'right')
         phys[THETA] = resolveInitialTheta();
@@ -1270,6 +1312,21 @@ export const pendulumWipeEffect: FXPlugin = {
         physicsAccum = 0;
         isSettled = isReducedMotion || opts.autoSwing === false;
         renderFrame();
+        el.setAttribute('data-fx-ready', 'true');
+
+        let revealChromeRaf = 0;
+        if (progressiveOverlay) {
+            const showChrome = () => {
+                revealChromeRaf = 0;
+                svg.style.opacity = '1';
+                if (managedBadge) managedBadge.style.opacity = '1';
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                revealChromeRaf = requestAnimationFrame(showChrome);
+            } else {
+                showChrome();
+            }
+        }
 
         return {
             update(_time, delta) {
@@ -1423,6 +1480,11 @@ export const pendulumWipeEffect: FXPlugin = {
                 managedBase?.remove();
                 managedReveal?.remove();
                 managedBadge?.remove();
+                if (revealChromeRaf) {
+                    cancelAnimationFrame(revealChromeRaf);
+                    revealChromeRaf = 0;
+                }
+                el.removeAttribute('data-fx-ready');
 
                 if (isCustomLayers && customBase && customReveal) {
                     customBase.className = origBaseClass;
@@ -1431,6 +1493,18 @@ export const pendulumWipeEffect: FXPlugin = {
                     customReveal.style.clipPath = origRevealClip;
                     customBase.removeAttribute('aria-hidden');
                     customReveal.removeAttribute('aria-hidden');
+                } else if (isHybridSsrBase && customBase) {
+                    customBase.className = origBaseClass;
+                    customBase.style.clipPath = origBaseClip;
+                    customBase.style.background = origBaseBg;
+                    customBase.style.color = origBaseColor;
+                    customBase.removeAttribute('aria-hidden');
+                    if (origBaseHtml) {
+                        customBase.textContent = '';
+                        for (let i = 0; i < origBaseHtml.length; i++) {
+                            customBase.appendChild(origBaseHtml[i].cloneNode(true));
+                        }
+                    }
                 }
                 if (customBadge) {
                     customBadge.className = origBadgeClass;

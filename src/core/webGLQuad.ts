@@ -1,6 +1,7 @@
 import { BufferPool } from './BufferPool';
 import { performanceGuard, type ProtectionTier } from './PerformanceGuard';
 import { DynamicResolution } from './DynamicResolution';
+import { scheduleIdleTask } from './lcp';
 import { registerWebGLBridge } from './webglRegistry';
 import { adaptPaletteForSurface, adaptPaletteForTheme, detectElementIsDark, getElementSurfaceRgba, toHexColor, type RgbTuple } from './color';
 import {
@@ -24,6 +25,14 @@ export interface WebGLQuadOptions extends PerformanceOptions {
     persistentFeedback?: boolean;
     /** Prefer RGBA16F half-float FBO textures with automatic RGBA8 fallback (default: true) */
     feedbackFloat?: boolean;
+    /** Asynchronously defer WebGL2 context, shader compile & FBO allocation off critical path (default: true) */
+    deferGpu?: boolean;
+    /** Dual-state progressive layering: canvas fades in only after first frame + uBaseTexReady (default: true) */
+    progressive?: boolean;
+    /** Primary texture uniform name that must be ready before revealing canvas (auto-detected from textures) */
+    readyTexture?: string | null;
+    /** Native SSR fallback elements (e.g. <img>) kept visible until canvas reveals after uBaseTexReady */
+    fallbackElements?: HTMLElement[];
     speed?: number;
     quality?: QualityLevel;
     colors?: [string, string, string] | string[];
@@ -377,6 +386,171 @@ export class WebGLQuad {
     private rectDirty = true;
     private hasRectListeners = false;
 
+    // LCP-zero-impact async GPU init & dual-state progressive layering
+    private progressive = true;
+    private deferGpu = true;
+    private pendingGpuInit = false;
+    private cancelGpuInit: (() => void) | null = null;
+    private readyTextureName: string | null = null;
+    private hasRevealedCanvas = false;
+    private fallbackRevealRaf = 0;
+    private managedFallbacks: Array<{ el: HTMLElement; origOpacity: string; origPointer: string; origTransition: string }> = [];
+
+    private detectReadyTextureName(
+        explicit: string | null | undefined,
+        textures?: Record<string, string>
+    ): string | null {
+        if (explicit !== undefined) {
+            if (!explicit) return null;
+            if (!textures || (textures[explicit] && textures[explicit].trim() !== '')) {
+                return explicit;
+            }
+            return null;
+        }
+        if (!textures) return null;
+        if (textures.uBaseTex && textures.uBaseTex.trim() !== '') return 'uBaseTex';
+        if (textures.uTopTex && textures.uTopTex.trim() !== '') return 'uTopTex';
+        return null;
+    }
+
+    private registerFallbackElements(explicit?: HTMLElement[]): void {
+        const found = new Set<HTMLElement>();
+        if (Array.isArray(explicit)) {
+            for (let i = 0; i < explicit.length; i++) {
+                if (explicit[i]) found.add(explicit[i]);
+            }
+        }
+        const autoNodes = this.container.querySelectorAll<HTMLElement>(
+            ':scope > [data-fx-lcp-fallback], :scope > [data-fx-poster]'
+        );
+        for (let i = 0; i < autoNodes.length; i++) {
+            found.add(autoNodes[i]);
+        }
+        found.forEach((node) => {
+            this.managedFallbacks.push({
+                el: node,
+                origOpacity: node.style.opacity,
+                origPointer: node.style.pointerEvents,
+                origTransition: node.style.transition,
+            });
+        });
+    }
+
+    private hideFallbacksAfterReveal(): void {
+        if (this.managedFallbacks.length === 0 || this.isDestroyed) return;
+        const applyHide = () => {
+            this.fallbackRevealRaf = 0;
+            if (this.isDestroyed || !this.hasRevealedCanvas) return;
+            for (let i = 0; i < this.managedFallbacks.length; i++) {
+                const item = this.managedFallbacks[i];
+                if (!this.isReducedMotion) {
+                    item.el.style.transition = item.origTransition
+                        ? `${item.origTransition}, opacity 200ms ease`
+                        : 'opacity 200ms ease';
+                }
+                item.el.style.opacity = '0';
+                item.el.style.pointerEvents = 'none';
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            if (this.fallbackRevealRaf) cancelAnimationFrame(this.fallbackRevealRaf);
+            this.fallbackRevealRaf = requestAnimationFrame(applyHide);
+        } else {
+            applyHide();
+        }
+    }
+
+    private restoreFallbacks(restoreOriginal = false): void {
+        if (this.fallbackRevealRaf) {
+            cancelAnimationFrame(this.fallbackRevealRaf);
+            this.fallbackRevealRaf = 0;
+        }
+        for (let i = 0; i < this.managedFallbacks.length; i++) {
+            const item = this.managedFallbacks[i];
+            if (restoreOriginal) {
+                item.el.style.opacity = item.origOpacity;
+                item.el.style.pointerEvents = item.origPointer;
+                item.el.style.transition = item.origTransition;
+            } else {
+                item.el.style.opacity = item.origOpacity || '1';
+                item.el.style.pointerEvents = item.origPointer;
+            }
+        }
+    }
+
+    public get uBaseTexReady(): boolean {
+        if (!this.readyTextureName) return true;
+        const val = this.customUniforms.get(`${this.readyTextureName}Ready`);
+        return typeof val === 'number' && val >= 0.5;
+    }
+
+    public get isReady(): boolean {
+        return this.hasRevealedCanvas && this.uBaseTexReady;
+    }
+
+    private markCanvasReady(): void {
+        if (this.isDestroyed || this.hasRevealedCanvas) return;
+        if (!this.uBaseTexReady) return;
+        this.hasRevealedCanvas = true;
+        this.applyCanvasLayerStyle();
+        this.container.setAttribute('data-fx-ready', 'true');
+        this.hideFallbacksAfterReveal();
+        try {
+            this.container.dispatchEvent(
+                new CustomEvent('fluxfx:ready', {
+                    bubbles: false,
+                    detail: { uBaseTexReady: this.uBaseTexReady },
+                })
+            );
+        } catch {
+            // Ignore synthetic CustomEvent errors in non-DOM environments
+        }
+    }
+
+    private scheduleGpuInit(): void {
+        if (this.isDestroyed || this.countedContext || this.isBudgetSuspended) return;
+        if (this.cancelGpuInit) return;
+        this.pendingGpuInit = true;
+        this.cancelGpuInit = scheduleIdleTask(() => {
+            this.cancelGpuInit = null;
+            if (this.isDestroyed || this.isHiddenByViewport || this.isPaused) return;
+            this.initializeGpuPipeline();
+        }, 90);
+    }
+
+    private initializeGpuPipeline(): void {
+        if (this.isDestroyed || this.countedContext) return;
+        this.pendingGpuInit = false;
+        if (this.cancelGpuInit) {
+            this.cancelGpuInit();
+            this.cancelGpuInit = null;
+        }
+
+        // Refresh geometry right before allocating canvas/FBO so dimensions are exact post-layout
+        this.rectDirty = true;
+        const rect = this.getCachedRect();
+        this.width = Math.max(1, Math.floor(rect.width));
+        this.height = Math.max(1, Math.floor(rect.height));
+
+        const { minDpr, maxDpr } = this.resolveDprBounds();
+        const enableDynamicRes = this.options.dynamicResolution ?? true;
+        const preferOffscreen = this.options.offscreen ?? true;
+
+        if (WebGLQuad.ensureContextBudget(this, false)) {
+            if (preferOffscreen && supportsOffscreenCanvas()) {
+                this.initOffscreenMode(this.options, minDpr, maxDpr, enableDynamicRes);
+            } else {
+                this.initMainThreadMode(this.options, minDpr, maxDpr, enableDynamicRes);
+            }
+            this.reuploadLoadedTextures();
+            this.syncDocVisibilityListener();
+            this.wakeCallback?.();
+        } else {
+            this.isBudgetSuspended = true;
+            this.applyBudgetFallbackStyle();
+        }
+    }
+
     constructor(container: HTMLElement, options: WebGLQuadOptions) {
         this.container = container;
         this.options = { ...options };
@@ -385,6 +559,9 @@ export class WebGLQuad {
         this.trackScroll = options.trackScroll ?? false;
         this.feedbackScale = options.feedbackScale ?? 0.5;
         this.feedbackFloat = options.feedbackFloat ?? true;
+        this.progressive = options.progressive ?? true;
+        this.deferGpu = options.deferGpu ?? true;
+        this.readyTextureName = this.detectReadyTextureName(options.readyTexture, options.textures);
 
         WebGLQuad.instances.add(this);
 
@@ -421,19 +598,33 @@ export class WebGLQuad {
             }
         }
 
+        // Discover native SSR fallback images before inserting canvas so canvas overlays cleanly
+        this.registerFallbackElements(options.fallbackElements);
+
         this.canvas = document.createElement('canvas');
         this.canvas.setAttribute('data-fluxfx-canvas', 'true');
         this.canvas.style.position = this.isBodyMount ? 'fixed' : 'absolute';
         this.canvas.style.inset = '0';
         this.canvas.style.width = '100%';
         this.canvas.style.height = '100%';
-        this.canvas.style.zIndex = '-1';
         this.canvas.style.pointerEvents = 'none';
         this.canvas.style.display = 'block';
-        this.container.prepend(this.canvas);
+        if (this.progressive && !this.isReducedMotion) {
+            this.canvas.style.transition = 'opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+        }
+
+        if (this.managedFallbacks.length > 0 && (options.layer ?? 'background') !== 'overlay') {
+            // Place canvas immediately after native fallback <img> so it composites ABOVE fallback at z-index: 0
+            // while remaining strictly BEHIND z-index: 1+ UI overlays/buttons/headings.
+            const anchor = this.managedFallbacks[this.managedFallbacks.length - 1].el;
+            anchor.after(this.canvas);
+        } else {
+            this.container.prepend(this.canvas);
+        }
 
         this.layerMode = options.layer ?? 'background';
         this.adaptToSurface = options.adaptToSurface ?? false;
+        this.hasRevealedCanvas = !this.progressive;
         this.applyCanvasLayerStyle();
 
         this.themeMode = options.theme ?? 'auto';
@@ -459,10 +650,6 @@ export class WebGLQuad {
             this.targetScroll = initial;
         }
 
-        const { minDpr, maxDpr } = this.resolveDprBounds();
-        const enableDynamicRes = options.dynamicResolution ?? true;
-        const preferOffscreen = options.offscreen ?? true;
-
         this.seedUniformsFromOptions(options, true);
 
         const vh = typeof window !== 'undefined' ? window.innerHeight || 0 : 0;
@@ -470,26 +657,28 @@ export class WebGLQuad {
         const initiallyOffscreen =
             (options.pauseWhenHidden ?? true) &&
             vh > 0 &&
-            (rect.bottom < -50 || rect.top > vh + 50 || rect.right < -50 || rect.left > vw + 50);
+            (rect.bottom < -80 || rect.top > vh + 80 || rect.right < -80 || rect.left > vw + 80);
 
         if (initiallyOffscreen) {
             this.isHiddenByViewport = true;
-        }
-
-        if (WebGLQuad.ensureContextBudget(this, initiallyOffscreen)) {
-            if (preferOffscreen && supportsOffscreenCanvas()) {
-                this.initOffscreenMode(options, minDpr, maxDpr, enableDynamicRes);
-            } else {
-                this.initMainThreadMode(options, minDpr, maxDpr, enableDynamicRes);
-            }
-        } else {
-            this.isBudgetSuspended = true;
-            this.applyBudgetFallbackStyle();
+            this.pendingGpuInit = true;
         }
 
         this.bindObservers(options.pauseWhenHidden ?? true);
         this.unsubscribeGuard = performanceGuard.onTierChange(this.handleProtectionTierChange);
+
+        // Kick off texture discovery/reuse immediately (reuses pre-decoded SSR <img> without duplicate fetch)
         this.syncTexturesFromOptions(options.textures);
+
+        // Non-blocking GPU/shader/FBO allocation: never allocate GPU memory while offscreen,
+        // and execute asynchronously via idle scheduling when visible.
+        if (!initiallyOffscreen) {
+            if (this.deferGpu) {
+                this.scheduleGpuInit();
+            } else {
+                this.initializeGpuPipeline();
+            }
+        }
     }
 
     private boostInteraction(durationMs = INTERACTION_BOOST_MS): void {
@@ -612,6 +801,14 @@ export class WebGLQuad {
 
     private applyBudgetFallbackStyle(): void {
         if (this.isDestroyed) return;
+        // If native SSR fallback <img> elements exist, keep them cleanly visible instead of painting a gradient over them
+        if (this.managedFallbacks.length > 0) {
+            this.hasRevealedCanvas = false;
+            this.canvas.style.opacity = '0';
+            this.container.removeAttribute('data-fx-ready');
+            this.restoreFallbacks(false);
+            return;
+        }
         const transparentVal = this.customUniforms.get('uTransparentBg');
         const isTransparent = typeof transparentVal === 'number' && transparentVal > 0.5;
         const bgVal = this.customUniforms.get('uBgColor');
@@ -788,16 +985,25 @@ export class WebGLQuad {
     }
 
     private applyCanvasLayerStyle(): void {
+        const targetOpacity =
+            this.layerMode === 'overlay'
+                ? typeof this.options.overlayOpacity === 'number'
+                    ? Math.max(0.05, Math.min(1, this.options.overlayOpacity))
+                    : 0.78
+                : 1;
+
         if (this.layerMode === 'overlay') {
             this.canvas.style.zIndex = '10';
-            const op =
-                typeof this.options.overlayOpacity === 'number'
-                    ? Math.max(0.05, Math.min(1, this.options.overlayOpacity))
-                    : 0.78;
-            this.canvas.style.opacity = String(op);
+        } else if (this.managedFallbacks.length > 0) {
+            this.canvas.style.zIndex = '0';
         } else {
             this.canvas.style.zIndex = '-1';
-            this.canvas.style.opacity = '1';
+        }
+
+        if (this.progressive && !this.hasRevealedCanvas) {
+            this.canvas.style.opacity = '0';
+        } else {
+            this.canvas.style.opacity = String(targetOpacity);
         }
     }
 
@@ -1458,6 +1664,8 @@ export class WebGLQuad {
                     }
                 } else if (e.data?.type === 'needTextures') {
                     this.reuploadLoadedTextures();
+                } else if (e.data?.type === 'ready') {
+                    this.markCanvasReady();
                 }
             };
 
@@ -1490,6 +1698,7 @@ export class WebGLQuad {
                     ambientFps: this.ambientFps,
                     activeFps: this.activeFps,
                     survivalPaused: this.isSurvivalSuspended,
+                    readyTextureName: this.readyTextureName,
                     uniforms: serializedUniforms,
                 },
                 [offscreen]
@@ -1738,6 +1947,12 @@ export class WebGLQuad {
     private handleContextLost = (e: Event): void => {
         e.preventDefault();
         this.isContextLost = true;
+        if (this.managedFallbacks.length > 0) {
+            this.hasRevealedCanvas = false;
+            this.canvas.style.opacity = '0';
+            this.container.removeAttribute('data-fx-ready');
+            this.restoreFallbacks(false);
+        }
         this.resetFrameTracking();
         if (this.gl) {
             ShaderCache.disposeContext(this.gl);
@@ -1881,6 +2096,10 @@ export class WebGLQuad {
             this.canvas.height
         );
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        if (!this.hasRevealedCanvas && this.uBaseTexReady) {
+            this.markCanvasReady();
+        }
     }
 
     public render(_timeSec?: number, _deltaSec?: number): void {
@@ -2457,11 +2676,19 @@ export class WebGLQuad {
                     this.isHiddenByViewport = !visible;
                     if (visible) {
                         this.lastActiveAt = nowMs();
+                        if (this.pendingGpuInit && !this.countedContext && !this.isPaused) {
+                            this.scheduleGpuInit();
+                            return;
+                        }
                         if (this.isBudgetSuspended && !this.isPaused) {
                             this.restoreContextFromBudget();
                             return;
                         }
                     } else {
+                        if (this.cancelGpuInit) {
+                            this.cancelGpuInit();
+                            this.cancelGpuInit = null;
+                        }
                         this.handlePointerLeave();
                         this.resetFrameTracking();
                     }
@@ -2470,7 +2697,7 @@ export class WebGLQuad {
                     }
                     this.wakeCallback?.();
                 },
-                { rootMargin: '50px' }
+                { rootMargin: '80px' }
             );
             this.visibilityObserver.observe(this.container);
         }
@@ -2522,6 +2749,7 @@ export class WebGLQuad {
     public get isIdle(): boolean {
         return (
             this.isDestroyed ||
+            this.pendingGpuInit ||
             this.isOffscreen ||
             this.isPaused ||
             this.isHiddenByViewport ||
@@ -2552,6 +2780,10 @@ export class WebGLQuad {
         this.lastRenderNow = 0;
         this.lastDrawNow = 0;
         this.lastActiveAt = nowMs();
+        if (this.pendingGpuInit && !this.countedContext && !this.isHiddenByViewport) {
+            this.scheduleGpuInit();
+            return;
+        }
         if (this.isBudgetSuspended && !this.isHiddenByViewport) {
             this.restoreContextFromBudget();
             return;
@@ -2570,6 +2802,14 @@ export class WebGLQuad {
     public destroy(): void {
         if (this.isDestroyed) return;
         this.isDestroyed = true;
+        this.pendingGpuInit = false;
+        if (this.cancelGpuInit) {
+            this.cancelGpuInit();
+            this.cancelGpuInit = null;
+        }
+        this.restoreFallbacks(true);
+        this.managedFallbacks = [];
+        this.container.removeAttribute('data-fx-ready');
         this.wakeCallback = null;
         this.unsubscribeGuard?.();
         this.unsubscribeGuard = null;
@@ -2759,8 +2999,6 @@ export class WebGLQuad {
             return;
         }
 
-        this.customUniforms.set(readyUniform, 1.0);
-
         if (this.gl && !this.isContextLost) {
             const gl = this.gl;
             let texEntry = this.mainTextures.get(name);
@@ -2769,6 +3007,7 @@ export class WebGLQuad {
                 tex = gl.createTexture();
             }
             if (tex) {
+                this.customUniforms.set(readyUniform, 1.0);
                 gl.activeTexture(gl.TEXTURE0 + unit);
                 gl.bindTexture(gl.TEXTURE_2D, tex);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -2825,8 +3064,38 @@ export class WebGLQuad {
         }
     }
 
+    private findReusableDomImage(resolvedUrl: string): HTMLImageElement | null {
+        if (typeof window === 'undefined') return null;
+        let isSameOriginOrLocal = /^(data:|blob:)/i.test(resolvedUrl);
+        if (!isSameOriginOrLocal) {
+            try {
+                isSameOriginOrLocal =
+                    new URL(resolvedUrl, window.location.href).origin === window.location.origin;
+            } catch {
+                isSameOriginOrLocal = false;
+            }
+        }
+        const imgs = this.container.querySelectorAll<HTMLImageElement>('img');
+        for (let i = 0; i < imgs.length; i++) {
+            const candidate = imgs[i];
+            const rawAttr = candidate.getAttribute('src') || '';
+            const candidateResolved = candidate.currentSrc || (rawAttr ? this.resolveTextureUrl(rawAttr) : '');
+            if (candidateResolved !== resolvedUrl) continue;
+            // Only reuse cross-origin DOM <img> directly if CORS anonymous was declared (prevents WebGL taint)
+            if (isSameOriginOrLocal || candidate.crossOrigin === 'anonymous') {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     private syncTexturesFromOptions(textures?: Record<string, string>): void {
         if (!textures || typeof window === 'undefined' || typeof Image === 'undefined') return;
+
+        // Refresh readyTextureName if textures were dynamically updated
+        if (!this.readyTextureName) {
+            this.readyTextureName = this.detectReadyTextureName(this.options.readyTexture, textures);
+        }
 
         for (const [name, rawUrl] of Object.entries(textures)) {
             const resolved = rawUrl ? this.resolveTextureUrl(rawUrl) : '';
@@ -2852,6 +3121,24 @@ export class WebGLQuad {
 
             const token = (this.textureLoadTokens.get(name) ?? 0) + 1;
             this.textureLoadTokens.set(name, token);
+
+            // Zero-duplicate-fetch: adopt an already-preloaded/SSR native <img> inside the container
+            const existingImg = this.findReusableDomImage(resolved);
+            if (existingImg) {
+                const commitExisting = () => {
+                    if (this.isDestroyed || this.textureLoadTokens.get(name) !== token) return;
+                    const w = existingImg.naturalWidth || existingImg.width || 1;
+                    const h = existingImg.naturalHeight || existingImg.height || 1;
+                    this.loadedImages.set(name, { url: resolved, img: existingImg, width: w, height: h });
+                    this.uploadImageTexture(name, existingImg, w, h);
+                };
+                if (existingImg.complete && existingImg.naturalWidth > 0) {
+                    commitExisting();
+                    continue;
+                }
+                existingImg.addEventListener('load', commitExisting, { once: true });
+                continue;
+            }
 
             const img = new Image();
             if (!/^(data:|blob:)/i.test(resolved)) {

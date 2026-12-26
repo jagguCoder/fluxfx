@@ -1,5 +1,6 @@
 import { BufferPool } from '../../core/BufferPool';
 import { toHexColor } from '../../core/color';
+import { discoverElementTextureHints } from '../../core/lcp';
 import { WebGLQuad } from '../../core/webGLQuad';
 import type { FXOptions, FXPlugin, QualityLevel, UniformValue } from '../../core/types';
 
@@ -22,7 +23,7 @@ export interface WebGLEffectConfig {
     trackScrollByDefault?: boolean;
     defaultColors: [string, string, string];
     resolveUniforms?: (options: FXOptions) => Record<string, UniformValue>;
-    resolveTextures?: (options: FXOptions) => Record<string, string>;
+    resolveTextures?: (options: FXOptions, el?: HTMLElement) => Record<string, string>;
 }
 
 export function isTransparentBgValue(bg: unknown): boolean {
@@ -144,6 +145,10 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
         name: config.name,
         mount(el, options) {
             const quality = (options.quality as QualityLevel) ?? 'medium';
+            const hints = config.resolveTextures ? discoverElementTextureHints(el) : null;
+            const resolvedTextures = config.resolveTextures
+                ? config.resolveTextures(options, el)
+                : undefined;
             const quad = new WebGLQuad(el, {
                 fragmentShader: config.fragmentShader,
                 vertexShader: config.vertexShader,
@@ -152,11 +157,14 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                 feedbackFloat: config.feedbackShader ? (config.feedbackFloat ?? true) : undefined,
                 feedbackMaxDim:
                     typeof options.feedbackMaxDim === 'number' ? options.feedbackMaxDim : undefined,
+                deferGpu: options.eager ? false : (options.defer !== false),
+                progressive: options.progressive ?? true,
+                fallbackElements: hints ? hints.fallbackImgs : undefined,
                 speed: typeof options.speed === 'number' && Number.isFinite(options.speed) ? options.speed : 1.0,
                 quality,
                 colors: resolveEffectColors(options, config.defaultColors),
                 uniforms: config.resolveUniforms ? config.resolveUniforms(options) : undefined,
-                textures: config.resolveTextures ? config.resolveTextures(options) : undefined,
+                textures: resolvedTextures,
                 theme: options.theme,
                 lightColors: options.lightColors,
                 darkColors: options.darkColors,
@@ -191,7 +199,7 @@ export function createWebGLEffect(config: WebGLEffectConfig): FXPlugin {
                                 : undefined,
                         colors: resolveEffectColors(next, config.defaultColors),
                         uniforms: config.resolveUniforms ? config.resolveUniforms(next) : undefined,
-                        textures: config.resolveTextures ? config.resolveTextures(next) : undefined,
+                        textures: config.resolveTextures ? config.resolveTextures(next, el) : undefined,
                         theme: next.theme,
                         lightColors: next.lightColors,
                         darkColors: next.darkColors,
