@@ -1034,6 +1034,8 @@ export interface FaceReactProps extends WebGLCommonProps {
     watchFocus?: Record<string, FaceReactEmotionState>;
     /** Automatically switch emotion while matching UI elements are hovered */
     watchHover?: Record<string, FaceReactEmotionState>;
+    /** Follow typing caret left-to-right across form inputs without enabling mouse hover wobble */
+    watchTyping?: boolean | string;
     /** Persistent mood memory & affinity meter (-1 to +1; default: false) */
     memory?: boolean;
     /** CSS selector for an <audio>/<video> element to drive Web Audio lip-sync */
@@ -1075,6 +1077,7 @@ export function FaceReact({
     customZones,
     watchFocus,
     watchHover,
+    watchTyping = false,
     memory = false,
     audioSelector,
     fit = 'contain',
@@ -1124,6 +1127,7 @@ export function FaceReact({
             customZones,
             watchFocus,
             watchHover,
+            watchTyping,
             memory,
             audioSelector,
             fit,

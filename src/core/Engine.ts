@@ -709,6 +709,7 @@ export class FluxEngine {
             'idleLife',
             'pinchAnywhere',
             'memory',
+            'watchTyping',
         ]);
         const stringProps = new Set([
             'text',

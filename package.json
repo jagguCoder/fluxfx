@@ -1,6 +1,6 @@
 {
     "name": "@votax572002/fluxfx",
-    "version": "0.1.9",
+    "version": "0.1.10",
     "homepage": "https://fluxfx.votax.website",
     "description": "TypeScript animation library with 10 WebGL2 shader effects and 10 DOM motion effects for HTML, JavaScript, React, Next.js, and Astro.",
     "type": "module",

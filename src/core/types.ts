@@ -488,6 +488,8 @@ export interface FXOptions
     watchFocus?: Record<string, FaceReactEmotionState>;
     /** Automatically switch state while pointer hovers any matching element (e.g. { '.cancel-btn': 'hurt', '.upgrade-btn': 'happy' }) */
     watchHover?: Record<string, FaceReactEmotionState>;
+    /** Follow typing caret left-to-right across form inputs without enabling mouse hover wobble (true = tracks watchFocus inputs, or pass a CSS selector) */
+    watchTyping?: boolean | string;
     /** Enable persistent mood memory & affinity meter (-1 angry to +1 adoring; default: false) */
     memory?: boolean;
     /** Optional CSS selector for an <audio> or <video> element to drive Web Audio lip-sync */

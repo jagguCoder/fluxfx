@@ -56,6 +56,7 @@ interface ResolvedFaceConfig {
     customZones: ResolvedCustomZone[];
     watchFocus: Record<string, FaceReactEmotionState>;
     watchHover: Record<string, FaceReactEmotionState>;
+    watchTyping: boolean | string;
     memory: boolean;
     audioSelector: string;
     fit: ImageFitMode;
@@ -191,14 +192,14 @@ void main() {
   p.x /= breathScaleX;
   p.y /= breathScaleY;
 
-  // Bashful shy tilt + cursor gaze lean (gentle 2D rotation around lower neck pivot)
-  float tiltAngle = uHeadLean.x * 0.032 - uShy * 0.045;
+  // Bashful shy tilt + cursor/typing gaze lean (gentle 2D rotation around lower neck pivot)
+  float tiltAngle = uHeadLean.x * 0.045 - uShy * 0.045;
   float cA = cos(tiltAngle);
   float sA = sin(tiltAngle);
   p = mat2(cA, -sA, sA, cA) * p;
 
   vec2 uv = p + pivot;
-  uv -= vec2(uHeadLean.x * 0.014, uHeadLean.y * 0.010);
+  uv -= vec2(uHeadLean.x * 0.020, uHeadLean.y * 0.015);
   uv -= uShake;
 
   // Subtle angry cheek puff micro-motion
@@ -510,6 +511,18 @@ function resolvePosVec(pos: ImagePosition): [number, number] {
     return [0.5, 0.5];
 }
 
+function parseWatchTyping(v: unknown): boolean | string {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'string') {
+        const s = v.trim();
+        const low = s.toLowerCase();
+        if (low === '' || low === 'true' || low === '1' || low === 'yes') return true;
+        if (low === 'false' || low === '0' || low === 'no') return false;
+        return s;
+    }
+    return false;
+}
+
 function parseConfig(options: FXOptions): ResolvedFaceConfig {
     const rawFit = toStr(options.fit).toLowerCase();
     const fit: ImageFitMode = rawFit === 'contain' ? 'contain' : 'cover';
@@ -532,6 +545,7 @@ function parseConfig(options: FXOptions): ResolvedFaceConfig {
         customZones: parseCustomZones(options.customZones),
         watchFocus: parseStringRecord(options.watchFocus) as Record<string, FaceReactEmotionState>,
         watchHover: parseStringRecord(options.watchHover) as Record<string, FaceReactEmotionState>,
+        watchTyping: parseWatchTyping(options.watchTyping),
         memory: toBool(options.memory, false),
         audioSelector: toStr(options.audioSelector),
         fit,
@@ -723,6 +737,9 @@ export const faceReactEffect: FXPlugin = {
 
         let targetLeanX = 0;
         let targetLeanY = 0;
+        let typingLeanX = 0;
+        let typingLeanY = 0;
+        let typingNod = 0;
         let leanX = 0;
         let leanY = 0;
         let leanVx = 0;
@@ -1351,24 +1368,77 @@ export const faceReactEffect: FXPlugin = {
             return null;
         };
 
+        const isTypingTarget = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement => {
+            if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false;
+            if (!cfg.watchTyping) return false;
+            if (typeof cfg.watchTyping === 'string') {
+                try {
+                    return target.matches(cfg.watchTyping) || Boolean(target.closest(cfg.watchTyping));
+                } catch {
+                    return false;
+                }
+            }
+            // watchTyping: true -> automatically track any input matched by watchFocus
+            return matchSelectorMap(target, cfg.watchFocus) !== null;
+        };
+
+        const updateTypingGaze = (inputEl: HTMLInputElement | HTMLTextAreaElement, pulseNod: boolean) => {
+            const inputType = inputEl instanceof HTMLInputElement ? (inputEl.type || 'text').toLowerCase() : 'textarea';
+            if (inputType === 'password') {
+                // Bashful look-away while typing password
+                typingLeanX = -0.62;
+                typingLeanY = -0.18;
+            } else {
+                const pos = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : inputEl.value.length;
+                const progress = clamp01(pos / 26);
+                // Smoothly reads left-to-right while glancing slightly down at the field
+                typingLeanX = (progress * 2 - 1) * 0.92;
+                typingLeanY = 0.34;
+                if (pulseNod) typingNod = 0.18;
+            }
+            wakeFn?.();
+        };
+
+        const onDocInput = (e: Event) => {
+            if (isPaused || isDestroyed || !cfg.watchTyping) return;
+            if (isTypingTarget(e.target)) {
+                updateTypingGaze(e.target, true);
+            }
+        };
+
         const onDocFocusIn = (e: FocusEvent) => {
-            if (isPaused || isDestroyed || Object.keys(cfg.watchFocus).length === 0) return;
-            const matched = matchSelectorMap(e.target, cfg.watchFocus);
-            if (matched) {
-                focusLockedState = matched;
-                resolveEffectiveLock();
+            if (isPaused || isDestroyed) return;
+            if (Object.keys(cfg.watchFocus).length > 0) {
+                const matched = matchSelectorMap(e.target, cfg.watchFocus);
+                if (matched) {
+                    focusLockedState = matched;
+                    resolveEffectiveLock();
+                }
+            }
+            if (isTypingTarget(e.target)) {
+                updateTypingGaze(e.target, false);
             }
         };
 
         const onDocFocusOut = (e: FocusEvent) => {
-            if (isDestroyed || !focusLockedState) return;
-            const nextMatched = matchSelectorMap(e.relatedTarget, cfg.watchFocus);
-            if (nextMatched) {
-                focusLockedState = nextMatched;
-                resolveEffectiveLock();
-            } else {
-                focusLockedState = null;
-                resolveEffectiveLock();
+            if (isDestroyed) return;
+            if (focusLockedState) {
+                const nextMatched = matchSelectorMap(e.relatedTarget, cfg.watchFocus);
+                if (nextMatched) {
+                    focusLockedState = nextMatched;
+                    resolveEffectiveLock();
+                } else {
+                    focusLockedState = null;
+                    resolveEffectiveLock();
+                }
+            }
+            if (isTypingTarget(e.relatedTarget)) {
+                updateTypingGaze(e.relatedTarget, false);
+            } else if (typingLeanX !== 0 || typingLeanY !== 0) {
+                typingLeanX = 0;
+                typingLeanY = 0;
+                typingNod = 0;
+                wakeFn?.();
             }
         };
 
@@ -1453,6 +1523,7 @@ export const faceReactEffect: FXPlugin = {
         if (typeof document !== 'undefined') {
             document.addEventListener('focusin', onDocFocusIn, true);
             document.addEventListener('focusout', onDocFocusOut, true);
+            document.addEventListener('input', onDocInput, true);
             document.addEventListener('pointerover', onDocPointerOver, { passive: true });
             document.addEventListener('pointerout', onDocPointerOut, { passive: true });
         }
@@ -1505,11 +1576,14 @@ export const faceReactEffect: FXPlugin = {
                 squishVel += aSq * SUB_DT;
                 squishAmt += squishVel * SUB_DT;
 
-                // 3. Smooth 120Hz head lean spring (critically damped)
-                const wLean = 8.0;
-                const zLean = 0.96;
-                const aLx = wLean * wLean * (targetLeanX - leanX) - 2 * zLean * wLean * leanVx;
-                const aLy = wLean * wLean * (targetLeanY - leanY) - 2 * zLean * wLean * leanVy;
+                // 3. Smooth 120Hz head lean spring (combines opt-in hover lean + form watchTyping caret gaze)
+                typingNod *= 0.90;
+                const desiredLeanX = clamp(targetLeanX + typingLeanX, -1.2, 1.2);
+                const desiredLeanY = clamp(targetLeanY + typingLeanY + typingNod, -1.2, 1.2);
+                const wLean = 8.4;
+                const zLean = 0.95;
+                const aLx = wLean * wLean * (desiredLeanX - leanX) - 2 * zLean * wLean * leanVx;
+                const aLy = wLean * wLean * (desiredLeanY - leanY) - 2 * zLean * wLean * leanVy;
                 leanVx += aLx * SUB_DT;
                 leanVy += aLy * SUB_DT;
                 leanX += leanVx * SUB_DT;
@@ -1705,7 +1779,9 @@ export const faceReactEffect: FXPlugin = {
                 }
                 if (Math.abs(squishAmt) > 0.0005 || Math.abs(squishVel) > 0.002) return false;
                 if (Math.hypot(dispX, dispY) > 0.0004 || Math.hypot(dispVx, dispVy) > 0.002) return false;
-                if (Math.hypot(targetLeanX - leanX, targetLeanY - leanY) > 0.002) return false;
+                const desiredLeanX = clamp(targetLeanX + typingLeanX, -1.2, 1.2);
+                const desiredLeanY = clamp(targetLeanY + typingLeanY + typingNod, -1.2, 1.2);
+                if (Math.hypot(desiredLeanX - leanX, desiredLeanY - leanY) > 0.002 || typingNod > 0.003) return false;
                 return quad.isIdle;
             },
             onWake(wake) {
@@ -1735,6 +1811,7 @@ export const faceReactEffect: FXPlugin = {
                 if (typeof document !== 'undefined') {
                     document.removeEventListener('focusin', onDocFocusIn, true);
                     document.removeEventListener('focusout', onDocFocusOut, true);
+                    document.removeEventListener('input', onDocInput, true);
                     document.removeEventListener('pointerover', onDocPointerOver);
                     document.removeEventListener('pointerout', onDocPointerOut);
                 }
